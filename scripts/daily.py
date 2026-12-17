@@ -18,12 +18,13 @@ sys.path.insert(0, str(ROOT / "src"))
 import pandas as pd  # noqa: E402
 
 from ttl import data, indicators  # noqa: E402
-from ttl.sources import yahoo  # noqa: E402
+from ttl.sources import taifex_tick, yahoo  # noqa: E402
 
 TPE = timezone(timedelta(hours=8))
 LEDGER = ROOT / "ledger"
 FORECASTS = LEDGER / "forecasts.jsonl"
 SCORES = LEDGER / "scores.jsonl"
+SITE = ROOT / "docs" / "index.html"
 PARAMS = json.loads((ROOT / "config" / "params.json").read_text(encoding="utf-8"))
 VERSION = PARAMS["version"]
 
@@ -57,10 +58,86 @@ def is_late(t: datetime) -> bool:
     return t.weekday() < 5 and 8 * 60 + 45 <= hm <= 13 * 60 + 45
 
 
+TIER_NAMES = ["弱", "中", "強", "很強"]
+
+
+def tier(x: float, edges: list[float]) -> str:
+    a = abs(x)
+    for i, e in enumerate(edges):
+        if a < e:
+            return TIER_NAMES[i]
+    return TIER_NAMES[-1]
+
+
+def night_close_from_tick(after_date: str) -> dict | None:
+    """取下載頁中「交易日 > after_date」的第一個每筆成交檔，回傳台指期近月夜盤最後成交價。"""
+    import re
+    links = taifex_tick.list_zip_links(taifex_tick.fetch_page())
+    cands = []
+    for u in links:
+        m = re.search(r"Daily_(\d{4})_(\d{2})_(\d{2})", u)
+        if m:
+            d = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+            if d > after_date:
+                cands.append((d, u))
+    if not cands:
+        return None
+    target, url = min(cands)
+    ticks = taifex_tick.download_csv(url)
+    d = ticks[(ticks["product"] == "TX") & (~ticks["expiry"].str.contains("/"))].copy()
+    if d.empty:
+        return None
+    t = d["time"].str.zfill(6)
+    d = d[(t >= "150000") | (t < "060000")]          # 夜盤時段
+    if d.empty:
+        return None
+    front = d.groupby("expiry")["qty"].sum().idxmax()
+    d = d[d["expiry"] == front].copy()
+    d["ts"] = pd.to_datetime(d["date"] + d["time"].str.zfill(6), format="%Y%m%d%H%M%S", errors="coerce")
+    d = d.dropna(subset=["ts"]).sort_values("ts")
+    return {"target_date": target, "expiry": str(front).strip(), "night_close": float(d["price"].iloc[-1]),
+            "last_tick": str(d["ts"].iloc[-1]), "ticks": int(len(d))}
+
+
+def lock_v13(tx: pd.DataFrame) -> dict | None:
+    v = PARAMS["v13"]["version"]
+    last = tx.iloc[-1]
+    base_date = last["date"]
+    if any(r["based_on"] == base_date and r["version"] == v for r in read_jsonl(FORECASTS)):
+        print(f"{v} 已鎖定過，略過")
+        return None
+    try:
+        n = night_close_from_tick(base_date)
+    except Exception as e:  # 夜盤資料抓不到就不鎖定 v1.3（v1.2 照常）
+        print(f"{v} 夜盤資料失敗：{type(e).__name__}: {e}")
+        return None
+    if not n:
+        print(f"{v} 尚無夜盤資料")
+        return None
+    if n["expiry"] != str(last["contract_date"]).strip():
+        print(f"{v} 夜盤合約 {n['expiry']} 與日盤 {last['contract_date']} 不同（換月），不鎖定")
+        return None
+    raw_close = float(last["raw_close"])
+    move = (n["night_close"] - raw_close) / raw_close
+    t = now_tpe()
+    rec = {
+        "id": f"{base_date}_{v}", "version": v, "locked_at": t.isoformat(timespec="seconds"),
+        "status": "late" if is_late(t) else "locked", "based_on": base_date,
+        "target_date_expected": n["target_date"], "contract": n["expiry"], "prior_close": raw_close,
+        "night_close": n["night_close"], "night_move_pct": round(move * 100, 2), "night_last_tick": n["last_tick"],
+        "call": "偏漲" if move > 0 else ("偏跌" if move < 0 else "不判斷"),
+        "confidence": tier(move, PARAMS["v13"]["night_tiers"]),
+        "expected_open": round(n["night_close"]),
+    }
+    append_jsonl(FORECASTS, rec)
+    print("鎖定：", json.dumps(rec, ensure_ascii=False))
+    return rec
+
+
 def lock(tx: pd.DataFrame, sox: pd.DataFrame) -> dict | None:
     last = tx.iloc[-1]
     base_date = last["date"]
-    if any(r["based_on"] == base_date for r in read_jsonl(FORECASTS)):
+    if any(r["based_on"] == base_date and r["version"] == VERSION for r in read_jsonl(FORECASTS)):
         print(f"已鎖定過以 {base_date} 為基準的判斷，略過")
         return None
     later = sox[sox["date"] >= base_date].dropna(subset=["sret"])
@@ -85,6 +162,7 @@ def lock(tx: pd.DataFrame, sox: pd.DataFrame) -> dict | None:
         "sox_date": s["date"],
         "sox_ret_pct": round(float(s["sret"]) * 100, 2),
         "call": "偏漲" if s["sret"] > 0 else ("偏跌" if s["sret"] < 0 else "不判斷"),
+        "confidence": tier(float(s["sret"]), PARAMS["sox_tiers"]),
         "expected_open": round(center),
         "range80": [round(center - half), round(center + half)],
     }
@@ -114,9 +192,10 @@ def score(tx: pd.DataFrame) -> int:
             "open": round(float(day["open"] - shift)), "high": round(hi), "low": round(lo),
             "move_pts": round(move), "actual": actual,
             "hit": None if actual == "平盤" or f["call"] == "不判斷" else (actual == f["call"]),
-            "in_range": bool(lo >= f["range80"][0] and hi <= f["range80"][1]),
+            "in_range": bool(lo >= f["range80"][0] and hi <= f["range80"][1]) if "range80" in f else None,
             "open_err_pts": round(float(day["open"] - shift) - f["expected_open"]),
             "counted": f["status"] == "locked",
+            "version": f["version"], "confidence": f.get("confidence"),
         }
         append_jsonl(SCORES, rec)
         n += 1
@@ -127,62 +206,80 @@ def score(tx: pd.DataFrame) -> int:
 def build_site(tx: pd.DataFrame) -> None:
     fc = read_jsonl(FORECASTS)
     sc = {r["id"]: r for r in read_jsonl(SCORES)}
-    counted = [sc[f["id"]] for f in fc if f["id"] in sc and sc[f["id"]]["counted"]]
-    judged = [r for r in counted if r["hit"] is not None]
-    hits = sum(1 for r in judged if r["hit"])
-    in_rng = sum(1 for r in counted if r["in_range"])
-    pending = [f for f in fc if f["id"] not in sc]
-    latest = fc[-1] if fc else None
-    hold = PARAMS["holdout"]
+    esc = lambda x: html.escape(str(x))  # noqa: E731
+    v13 = PARAMS["v13"]["version"]
 
-    def esc(x):
-        return html.escape(str(x))
+    def stats(ver):
+        rs = [sc[f["id"]] for f in fc if f["version"] == ver and f["id"] in sc and sc[f["id"]]["counted"]]
+        js = [r for r in rs if r["hit"] is not None]
+        h = sum(1 for r in js if r["hit"])
+        strong = [r for r in js if r.get("confidence") in ("強", "很強")]
+        hs = sum(1 for r in strong if r["hit"])
+        txt = f"{h}/{len(js)}（{h / len(js):.1%}）" if js else "尚無樣本"
+        txt2 = f"{hs}/{len(strong)}（{hs / len(strong):.1%}）" if strong else "尚無樣本"
+        return txt, txt2, len(js)
 
-    if pending:
-        p = pending[-1]
-        color = "#c0392b" if p["call"] == "偏漲" else ("#1e8449" if p["call"] == "偏跌" else "#555")
-        hero = (f"<div class='hero' style='border-color:{color}'>"
-                f"<div class='lbl'>下一交易日方向（以 {esc(p['based_on'])} 收盤為基準）</div>"
-                f"<div class='call' style='color:{color}'>{esc(p['call'])}</div>"
-                f"<div>費半 {esc(p['sox_date'])}：{esc(p['sox_ret_pct'])}%</div>"
-                f"<div>預估開盤 <b>{esc(p['expected_open'])}</b>　80% 區間 {esc(p['range80'][0])}～{esc(p['range80'][1])}</div>"
-                f"<div class='small'>鎖定於 {esc(p['locked_at'])}　狀態：{'已鎖定' if p['status'] == 'locked' else '開盤後才鎖定，不計分'}</div></div>")
-    else:
-        hero = ("<div class='hero'><div class='lbl'>下一交易日方向</div><div class='call'>等待中</div>"
-                "<div>今晚費半收盤後（約台北時間 05:00～07:00）自動產生</div></div>")
+    def card(f, title, detail):
+        color = "#c0392b" if f["call"] == "偏漲" else ("#1e8449" if f["call"] == "偏跌" else "#555")
+        conf = f.get("confidence", "")
+        hist = {"v1.3": {"弱": "約 50%", "中": "55%～61%", "強": "68%～75%", "很強": "83%～86%"},
+                "v1.2": {"弱": "49%～53%", "中": "55%～60%", "強": "65%～74%", "很強": "75%～79%"}}.get(f["version"], {})
+        advice = {"弱": "接近擲硬幣，不建議參考", "中": "參考價值有限", "強": "可參考", "很強": "可信度最高"}.get(conf, "")
+        note = f"{advice}（此級歷史命中 {hist.get(conf, '—')}）"
+        return (f"<div class='hero' style='border-color:{color}'><div class='lbl'>{esc(title)}</div>"
+                f"<div class='call' style='color:{color}'>{esc(f['call'])} <span class='conf'>可信度：{esc(conf)}</span></div>"
+                f"<div class='small'>{esc(note)}</div><div>{detail}</div>"
+                f"<div class='small'>以 {esc(f['based_on'])} 收盤 {esc(round(f['prior_close']))} 為基準｜鎖定於 {esc(f['locked_at'])}"
+                f"｜{'已鎖定' if f['status'] == 'locked' else '開盤後才鎖定，不計分'}</div></div>")
 
+    pend = {f["version"]: f for f in fc if f["id"] not in sc}
+    heroes = []
+    if v13 in pend:
+        f = pend[v13]
+        heroes.append(card(f, "主判斷（v1.3 夜盤）：今天收盤 vs 昨天收盤",
+                           f"夜盤收盤 <b>{esc(round(f['night_close']))}</b>（{esc(f['night_move_pct'])}%）｜預估開盤約 {esc(f['expected_open'])}"))
+    if VERSION in pend:
+        f = pend[VERSION]
+        heroes.append(card(f, "對照判斷（v1.2 費半）" if heroes else "判斷（v1.2 費半；夜盤資料暫缺）",
+                           f"費半 {esc(f['sox_date'])}：{esc(f['sox_ret_pct'])}%｜預估開盤 {esc(f['expected_open'])}｜80% 區間 {esc(f['range80'][0])}～{esc(f['range80'][1])}"))
+    if not heroes:
+        heroes.append("<div class='hero'><div class='lbl'>下一交易日方向</div><div class='call'>等待中</div>"
+                      "<div>每個交易日早上 06:50～07:40 自動產生（夜盤收盤、費半收盤之後）</div></div>")
+
+    s13, s13s, n13 = stats(v13)
+    s12, s12s, n12 = stats(VERSION)
     rows = []
-    for f in reversed(fc[-30:]):
+    for f in reversed(fc[-40:]):
         r = sc.get(f["id"])
         res = "—" if not r else ("✅" if r["hit"] else ("❌" if r["hit"] is False else "平"))
-        rows.append(f"<tr><td>{esc(r['target_date'] if r else '待開盤')}</td><td>{esc(f['call'])}</td>"
-                    f"<td>{esc(f['sox_ret_pct'])}%</td><td>{esc(r['actual'] if r else '')}</td>"
-                    f"<td>{esc(r['move_pts'] if r else '')}</td><td>{res}</td>"
-                    f"<td>{esc('是' if r and r['in_range'] else ('否' if r else ''))}</td></tr>")
-    last_row = tx.iloc[-1]
-    fwd = f"{hits}/{len(judged)}（{hits / len(judged):.1%}）" if judged else "尚無樣本"
-    rng = f"{in_rng}/{len(counted)}（{in_rng / len(counted):.1%}）" if counted else "尚無樣本"
-    need = max(0, 60 - len(judged))
+        sig = f"夜盤 {f['night_move_pct']}%" if f["version"] == v13 else f"費半 {f['sox_ret_pct']}%"
+        rows.append(f"<tr><td>{esc(r['target_date'] if r else '待開盤')}</td><td>{esc(f['version'])}</td><td>{esc(sig)}</td>"
+                    f"<td>{esc(f['call'])}</td><td>{esc(f.get('confidence', ''))}</td><td>{esc(r['actual'] if r else '')}</td>"
+                    f"<td>{esc(r['move_pts'] if r else '')}</td><td>{res}</td></tr>")
+    hold = PARAMS["holdout"]
+    rs = PARAMS["v13"]["research"]
     page = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>台指期 開盤前方向判斷</title>
 <style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;color:#222;background:#fafafa}}
-.hero{{border:3px solid #888;border-radius:12px;padding:16px;background:#fff;margin-bottom:16px;line-height:1.7}}
-.call{{font-size:44px;font-weight:700}} .lbl{{color:#666}} .small{{font-size:13px;color:#777}}
-table{{width:100%;border-collapse:collapse;background:#fff;font-size:14px}} th,td{{border-bottom:1px solid #eee;padding:6px;text-align:center}}
+.hero{{border:3px solid #888;border-radius:12px;padding:14px 16px;background:#fff;margin-bottom:14px;line-height:1.7}}
+.call{{font-size:40px;font-weight:700}} .conf{{font-size:18px;color:#444;font-weight:600}} .lbl{{color:#666}} .small{{font-size:13px;color:#777}}
+table{{width:100%;border-collapse:collapse;background:#fff;font-size:13px}} th,td{{border-bottom:1px solid #eee;padding:5px;text-align:center}}
 .card{{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}} h2{{font-size:18px}}</style></head><body>
-<h1 style="font-size:22px">台指期 開盤前方向判斷（J1 {esc(VERSION)}）</h1>
-{hero}
+<h1 style="font-size:21px">台指期 開盤前方向判斷</h1>
+{''.join(heroes)}
 <div class="card"><h2>驗證成績</h2>
-<div>歷史：開發段 61.2%｜驗證段 65.3%｜保留段 {esc(hold['hit_rate'])}（{esc(hold['n'])} 天，基準 {esc(hold['baseline'])}）</div>
-<div>前瞻（真實鎖定）：方向 {fwd}｜80% 區間涵蓋 {rng}</div>
-<div class="small">狀態：{'有效' if len(judged) >= 60 and judged and hits / len(judged) > 0.6 else f'待前瞻確認（還需 {need} 個交易日）'}</div></div>
-<div class="card"><h2>最近紀錄</h2><table><tr><th>交易日</th><th>判斷</th><th>費半</th><th>實際</th><th>漲跌點</th><th>對錯</th><th>在區間</th></tr>
-{''.join(rows) or '<tr><td colspan=7>尚無紀錄</td></tr>'}</table></div>
+<table><tr><th>版本</th><th>依據</th><th>歷史（開發／驗證／保留）</th><th>前瞻全部</th><th>前瞻「強、很強」</th></tr>
+<tr><td>v1.3</td><td>夜盤收盤</td><td>{esc(rs['dev'])}／{esc(rs['val'])}／{esc(rs['hold'])}</td><td>{s13}</td><td>{s13s}</td></tr>
+<tr><td>v1.2</td><td>費半</td><td>61.2%／65.3%／{esc(hold['hit_rate'])}</td><td>{s12}</td><td>{s12s}</td></tr></table>
+<div class="small">可信度分級（歷史）：v1.3 夜盤變動 ≥0.40% 為「很強」，三段命中 83%～86%；&lt;0.11% 為「弱」，約 50%。
+v1.2 費半 ≥2% 為「很強」，命中 75%～79%。前瞻滿 60 個交易日才判定是否「有效」（目前 v1.3 {n13}、v1.2 {n12} 天）。</div></div>
+<div class="card"><h2>最近紀錄</h2><table><tr><th>交易日</th><th>版本</th><th>訊號</th><th>判斷</th><th>可信度</th><th>實際</th><th>漲跌點</th><th>對錯</th></tr>
+{''.join(rows) or '<tr><td colspan=8>尚無紀錄</td></tr>'}</table></div>
 <div class="card small">
-<p>判斷內容：下一交易日日盤收盤相對前一日收盤的方向，依前一晚費城半導體指數漲跌。資料：FinMind（台指期）、Yahoo Finance（費半），最新台指期資料日 {esc(last_row['date'])}。</p>
-<p>限制：此判斷的優勢主要反映在開盤跳空，開盤後進場不保證獲利（見 SPEC 第 8.2 節）。這是個人研究紀錄，不是投資建議。</p>
+<p>判斷內容：當天日盤收盤相對前一日收盤的方向。v1.3 依台指期夜盤收盤（期交所每筆成交檔），v1.2 依前一晚費城半導體指數。資料：期交所、FinMind、Yahoo Finance；最新日盤資料 {esc(tx.iloc[-1]['date'])}。</p>
+<p>限制：這兩個判斷的優勢都在開盤前就已反映（夜盤、跳空），開盤後才進場不保證獲利（SPEC 第 8.2、10 節）。這是個人研究紀錄，不是投資建議。</p>
 <p>頁面更新：{esc(now_tpe().strftime('%Y-%m-%d %H:%M'))}（台北時間）</p></div></body></html>"""
-    out = ROOT / "docs" / "index.html"
+    out = SITE
     out.parent.mkdir(exist_ok=True)
     out.write_text(page, encoding="utf-8")
 
@@ -193,6 +290,7 @@ def main():
     if mode == "lock":
         score(tx)  # 先補計分（若昨天的結果已出）
         lock(tx, sox)
+        lock_v13(tx)
     elif mode == "score":
         score(tx)
     build_site(tx)
