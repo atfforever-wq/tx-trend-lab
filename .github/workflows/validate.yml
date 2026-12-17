@@ -1,0 +1,39 @@
+name: 歷史驗證與最新判斷
+
+on:
+  workflow_dispatch:
+    inputs:
+      open_holdout:
+        description: "開啟保留段（2024 至今）？須經 Neo 同意才填 1"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安裝套件
+        run: pip install -r requirements.txt
+      - name: 離線測試
+        run: python -m pytest -q tests
+      - name: 歷史驗證
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          OPEN_HOLDOUT: ${{ github.event.inputs.open_holdout }}
+          COST_PTS: "6"
+        run: python scripts/run_validation.py
+      - name: 存回報告
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add reports/ data/
+          git commit -m "歷史驗證報告 $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有新報告"
+          git push
