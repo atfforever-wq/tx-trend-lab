@@ -48,7 +48,7 @@ jobs:
         run: |
           git config user.name  "tx-trend-lab-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add ledger/ docs/index.html data/ || true
+          for p in ledger docs/index.html data; do if [ -e "$p" ]; then git add "$p"; fi; done
           git commit -m "前瞻台帳 ${{ steps.m.outputs.mode }} $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
           git pull --rebase
           git push
