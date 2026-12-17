@@ -23,6 +23,12 @@ jobs:
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
         run: python scripts/fetch_data.py
+      - name: 下載籌碼資料（失敗不影響）
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python scripts/fetch_chips.py
       - name: 存回資料
         run: |
           git config user.name  "tx-trend-lab-bot"

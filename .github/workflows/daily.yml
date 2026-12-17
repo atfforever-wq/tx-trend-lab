@@ -1,0 +1,54 @@
+name: 每日前瞻台帳
+
+on:
+  schedule:
+    - cron: "50 22 * * 0-4"   # 台北 週一～五 06:50 鎖定
+    - cron: "40 23 * * 0-4"   # 台北 07:40 補鎖（若第一次費半資料未到）
+    - cron: "10 9 * * 1-5"    # 台北 17:10 收盤後計分
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "lock 或 score"
+        required: false
+        default: "lock"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安裝套件
+        run: pip install -r requirements.txt
+      - name: 判斷模式
+        id: m
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "mode=${{ github.event.inputs.mode }}" >> $GITHUB_OUTPUT;
+          elif [ "${{ github.event.schedule }}" = "10 9 * * 1-5" ]; then echo "mode=score" >> $GITHUB_OUTPUT;
+          else echo "mode=lock" >> $GITHUB_OUTPUT; fi
+      - name: 前瞻台帳
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python scripts/daily.py ${{ steps.m.outputs.mode }}
+      - name: 累積盤中 1 分 K（失敗不影響）
+        if: steps.m.outputs.mode == 'score'
+        continue-on-error: true
+        run: python scripts/collect_1min.py
+      - name: 存回
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add ledger/ docs/index.html data/ || true
+          git commit -m "前瞻台帳 ${{ steps.m.outputs.mode }} $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
+          git pull --rebase
+          git push
