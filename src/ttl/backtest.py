@@ -130,4 +130,5 @@ def passes(s: dict, min_trades: int = 30) -> dict:
         "獲利年度≥60%": pos / tot >= 0.6,
         "最大回撤≤總淨利50%": s["total_net_pts"] > 0 and s["max_drawdown_pts"] <= 0.5 * s["total_net_pts"],
     }
+    checks = {k: bool(v) for k, v in checks.items()}
     return {"pass": all(checks.values()), "checks": checks}

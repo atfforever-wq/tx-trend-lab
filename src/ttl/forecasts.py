@@ -61,3 +61,62 @@ def score_range(d: pd.DataFrame, width_col: str, k: float) -> dict:
     return stats.interval_coverage(x["next_low"].tolist(), x["next_high"].tolist(),
                                    (x["close"] - k * x[width_col]).tolist(),
                                    (x["close"] + k * x[width_col]).tolist())
+
+
+# ---------------- v1.2：費半領先（參數只在開發段估計） ----------------
+
+def add_sox(d: pd.DataFrame, sox: pd.DataFrame) -> pd.DataFrame:
+    """對每個台指期交易日 t，取「日期早於 t 的最後一個美股交易日」費半報酬 sret（t 開盤前已知）。
+    next_sret：下一個台指期交易日可用的費半報酬（今天台股收盤後的美股盤）。"""
+    s = sox[["date", "close"]].copy()
+    s["sret"] = s["close"].pct_change()
+    s["sd"] = pd.to_datetime(s["date"])
+    x = d.copy()
+    x["_d"] = pd.to_datetime(x["date"])
+    x = pd.merge_asof(x.sort_values("_d"), s[["sd", "sret"]].sort_values("sd"),
+                      left_on="_d", right_on="sd", allow_exact_matches=False, direction="backward")
+    x["next_sret"] = x["sret"].shift(-1)
+    return x.drop(columns=["_d", "sd"]).reset_index(drop=True)
+
+
+def sox_call(d: pd.DataFrame) -> pd.Series:
+    """J1 v1.2：下一日收盤相對今日收盤的方向 = 今晚費半漲跌方向。"""
+    s = d["next_sret"]
+    return s.apply(lambda v: 0 if pd.isna(v) or v == 0 else (1 if v > 0 else -1))
+
+
+def score_direction_with(d: pd.DataFrame, call: pd.Series, horizon: str = "1d") -> dict:
+    x = d.copy()
+    x["call"] = call
+    return score_direction(x, horizon)
+
+
+def fit_sox_beta(dev: pd.DataFrame) -> float:
+    """開發段：隔日開盤跳空率 對 費半報酬 的迴歸斜率。"""
+    import numpy as np
+    x = dev.dropna(subset=["next_sret"]).copy()
+    gap = (x["open"].shift(-1) - x["close"]) / x["close"]
+    k = gap.notna()
+    return float(np.polyfit(x.loc[k, "next_sret"], gap[k], 1)[0])
+
+
+def _sox_center(d: pd.DataFrame, beta: float) -> pd.Series:
+    return d["close"] * (1 + beta * d["next_sret"].fillna(0))
+
+
+def calibrate_k_sox(d: pd.DataFrame, beta: float, target: float = 0.8) -> float:
+    x = d.dropna(subset=["atr14", "next_high", "next_low", "next_sret"])
+    c = _sox_center(x, beta)
+    lo, hi = 0.1, 6.0
+    for _ in range(40):
+        k = (lo + hi) / 2
+        cov = ((x["next_low"] >= c - k * x["atr14"]) & (x["next_high"] <= c + k * x["atr14"])).mean()
+        lo, hi = (k, hi) if cov < target else (lo, k)
+    return round((lo + hi) / 2, 3)
+
+
+def score_range_sox(d: pd.DataFrame, beta: float, k: float) -> dict:
+    x = d.dropna(subset=["atr14", "next_high", "next_low", "next_sret"])
+    c = _sox_center(x, beta)
+    return stats.interval_coverage(x["next_low"].tolist(), x["next_high"].tolist(),
+                                   (c - k * x["atr14"]).tolist(), (c + k * x["atr14"]).tolist())
