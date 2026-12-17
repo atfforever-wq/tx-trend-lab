@@ -1,0 +1,39 @@
+name: 選擇權研究資料
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "起始月份"
+        required: false
+        default: "2015-01"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: options
+  cancel-in-progress: false
+
+jobs:
+  options:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 下載
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python scripts/fetch_options.py --start "${{ github.event.inputs.start }}" | tee run.log
+      - name: 存檔
+        if: always()
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/txo || true
+          git commit -m "選擇權資料 $(date -u +%Y-%m-%dT%H:%MZ)" || true
+          git pull --rebase && git push
