@@ -1,0 +1,54 @@
+name: 台股當沖研究資料
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "probe（實測 1 天）或 fetch（分批下載）"
+        required: false
+        default: "probe"
+      start:
+        description: "fetch 起始日"
+        required: false
+        default: "2023-07-01"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stocks
+  cancel-in-progress: false
+
+jobs:
+  stocks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安裝套件
+        run: pip install -r requirements.txt
+      - name: 設定 git
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+      - name: 實測
+        if: github.event.inputs.mode == 'probe'
+        run: |
+          python scripts/fetch_stocks.py --probe
+          git add reports/stocks_probe.md
+          git commit -m "台股資料源實測 $(date -u +%Y-%m-%dT%H:%MZ)" || true
+          git pull --rebase && git push
+      - name: 分批下載（每 60 個交易日存檔一次）
+        if: github.event.inputs.mode == 'fetch'
+        run: |
+          end=$(( $(date +%s) + 300*60 ))
+          while [ $(date +%s) -lt $end ]; do
+            python scripts/fetch_stocks.py --start "${{ github.event.inputs.start }}" --max-days 60 | tee run.log
+            git add data/stocks
+            git commit -m "台股資料 $(date -u +%Y-%m-%dT%H:%MZ)" || true
+            git pull --rebase && git push
+            if grep -q ALL_DONE run.log; then break; fi
+          done
