@@ -11,5 +11,6 @@ def fetch_daily(symbol: str, period: str = "10y") -> pd.DataFrame:
     if df.empty:
         return df
     df = df.reset_index()
-    df["date"] = pd.to_datetime(df["Date"]).dt.strftime("%Y-%m-%d")
-    return df.rename(columns=str.lower)[["date", "open", "high", "low", "close", "volume"]]
+    out = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].copy()
+    out.insert(0, "date", pd.to_datetime(df["Date"]).dt.strftime("%Y-%m-%d"))
+    return out.reset_index(drop=True)

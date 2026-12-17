@@ -44,7 +44,10 @@ def download_csv(url: str, timeout: int = 120) -> pd.DataFrame:
     r = requests.get(url, headers=UA, timeout=timeout)
     r.raise_for_status()
     with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-        name = next(n for n in z.namelist() if n.lower().endswith(".csv"))
+        files = [n for n in z.namelist() if not n.endswith("/")]
+        if not files:
+            raise ValueError("每筆成交 zip 內沒有檔案")
+        name = next((n for n in files if n.lower().endswith(".csv")), files[0])
         raw = z.read(name)
     return parse_csv(raw)
 
