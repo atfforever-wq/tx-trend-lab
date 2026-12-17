@@ -50,15 +50,24 @@ def main():
             log[name] = {"error": f"{type(e).__name__}: {e}"}
     try:
         parts = []
-        for y in range(2010, date.today().year + 1):
-            df = get("TaiwanOptionDaily", "TXO", f"{y}-01-01", f"{y}-12-31")
+        months = pd.period_range("2010-01", date.today().strftime("%Y-%m"), freq="M")
+        for m in months:
+            start, end = m.start_time.strftime("%Y-%m-%d"), m.end_time.strftime("%Y-%m-%d")
+            for attempt in range(3):
+                try:
+                    df = get("TaiwanOptionDaily", "TXO", start, end)
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(10)
             if df.empty:
                 continue
             if "trading_session" in df.columns:
                 df = df[df["trading_session"].astype(str).str.contains("position")]
             g = df.groupby(["date", "call_put"])["open_interest"].sum().unstack()
             parts.append(g)
-            time.sleep(1)
+            time.sleep(0.5)
         pcr = pd.concat(parts)
         pcr.columns = [str(c).lower() for c in pcr.columns]
         pcr = pcr.reset_index()
