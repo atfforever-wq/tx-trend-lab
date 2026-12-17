@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>台指期 開盤前方向判斷</title>
+<style>body{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;color:#222;background:#fafafa}
+.hero{border:3px solid #888;border-radius:12px;padding:16px;background:#fff;margin-bottom:16px;line-height:1.7}
+.call{font-size:44px;font-weight:700} .lbl{color:#666} .small{font-size:13px;color:#777}
+table{width:100%;border-collapse:collapse;background:#fff;font-size:14px} th,td{border-bottom:1px solid #eee;padding:6px;text-align:center}
+.card{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px} h2{font-size:18px}</style></head><body>
+<h1 style="font-size:22px">台指期 開盤前方向判斷（J1 v1.2）</h1>
+<div class='hero'><div class='lbl'>下一交易日方向</div><div class='call'>等待中</div><div>今晚費半收盤後（約台北時間 05:00～07:00）自動產生</div></div>
+<div class="card"><h2>驗證成績</h2>
+<div>歷史：開發段 61.2%｜驗證段 65.3%｜保留段 67.4%（715 天，基準 55.1%）</div>
+<div>前瞻（真實鎖定）：方向 尚無樣本｜80% 區間涵蓋 尚無樣本</div>
+<div class="small">狀態：待前瞻確認（還需 60 個交易日）</div></div>
+<div class="card"><h2>最近紀錄</h2><table><tr><th>交易日</th><th>判斷</th><th>費半</th><th>實際</th><th>漲跌點</th><th>對錯</th><th>在區間</th></tr>
+<tr><td colspan=7>尚無紀錄</td></tr></table></div>
+<div class="card small">
+<p>判斷內容：下一交易日日盤收盤相對前一日收盤的方向，依前一晚費城半導體指數漲跌。資料：FinMind（台指期）、Yahoo Finance（費半），最新台指期資料日 2026-12-17。</p>
+<p>限制：此判斷的優勢主要反映在開盤跳空，開盤後進場不保證獲利（見 SPEC 第 8.2 節）。這是個人研究紀錄，不是投資建議。</p>
+<p>頁面更新：2026-12-17 17:04（台北時間）</p></div></body></html>
