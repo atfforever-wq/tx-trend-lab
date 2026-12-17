@@ -4,5 +4,30 @@
   "k": 1.182,
   "frozen": "2026-12-17",
   "source": "開發段 2010-2019 估計（reports/validation_20261217_1641.json）",
-  "holdout": {"n": 715, "hit_rate": "67.4%", "baseline": "55.1%", "report": "reports/validation_20261217_1653.md"}
+  "holdout": {
+    "n": 715,
+    "hit_rate": "67.4%",
+    "baseline": "55.1%",
+    "report": "reports/validation_20261217_1653.md"
+  },
+  "sox_tiers": [
+    0.005,
+    0.01,
+    0.02
+  ],
+  "v13": {
+    "version": "v1.3",
+    "night_tiers": [
+      0.0011,
+      0.0023,
+      0.004
+    ],
+    "basis": "夜盤收盤（期交所每筆成交檔，05:15 後發布）相對前一日盤收盤的方向；門檻＝開發段 2017-05～2019 |夜盤變動| 四分位數",
+    "research": {
+      "dev": "69.0%",
+      "val": "71.8%",
+      "hold": "75.5%",
+      "note": "驗證段、保留段與開發段同一次研究中檢視，未事前凍結；以前瞻台帳為準"
+    }
+  }
 }
