@@ -1,0 +1,162 @@
+[
+  {
+    "source": "FinMind 台指期日線（TX）",
+    "ok": true,
+    "seconds": 3.8,
+    "raw_rows": 90670,
+    "continuous_rows": 9387,
+    "sessions": [
+      "after_market",
+      "position"
+    ],
+    "per_session": {
+      "after_market": {
+        "days": 2336,
+        "first": "2017-05-16",
+        "last": "2026-12-17"
+      },
+      "position": {
+        "days": 7051,
+        "first": "1998-07-21",
+        "last": "2026-12-17"
+      }
+    },
+    "last_5": [
+      {
+        "date": "2026-12-15",
+        "trading_session": "position",
+        "contract_date": "202612",
+        "open": 36731.0,
+        "high": 36786.0,
+        "low": 35966.0,
+        "close": 35967.0,
+        "volume": 97778,
+        "settlement_price": 35984.0,
+        "open_interest": 18220
+      },
+      {
+        "date": "2026-12-16",
+        "trading_session": "after_market",
+        "contract_date": "202612",
+        "open": 36034.0,
+        "high": 36448.0,
+        "low": 35730.0,
+        "close": 35788.0,
+        "volume": 31487,
+        "settlement_price": 0.0,
+        "open_interest": 0
+      },
+      {
+        "date": "2026-12-16",
+        "trading_session": "position",
+        "contract_date": "202701",
+        "open": 35650.0,
+        "high": 37080.0,
+        "low": 34982.0,
+        "close": 36915.0,
+        "volume": 73545,
+        "settlement_price": 36914.0,
+        "open_interest": 120983
+      },
+      {
+        "date": "2026-12-17",
+        "trading_session": "after_market",
+        "contract_date": "202701",
+        "open": 36896.0,
+        "high": 37894.0,
+        "low": 36779.0,
+        "close": 37849.0,
+        "volume": 41066,
+        "settlement_price": 0.0,
+        "open_interest": 0
+      },
+      {
+        "date": "2026-12-17",
+        "trading_session": "position",
+        "contract_date": "202701",
+        "open": 38089.0,
+        "high": 38575.0,
+        "low": 37651.0,
+        "close": 38529.0,
+        "volume": 60438,
+        "settlement_price": 38537.0,
+        "open_interest": 124169
+      }
+    ]
+  },
+  {
+    "source": "Yahoo 加權指數 ^TWII",
+    "ok": true,
+    "seconds": 0.7,
+    "rows": 7220,
+    "first": "date    1997-07-02 00:00:00+08:00\ndate                   1997-07-02\ndtype: object",
+    "last": "date    2026-12-17 00:00:00+08:00\ndate                   2026-12-17\ndtype: object",
+    "last_3": [
+      {
+        "date": "2026-12-15",
+        "open": 36560.96875,
+        "high": 36694.53125,
+        "low": 35980.87109375,
+        "close": 36102.05859375,
+        "volume": 3210000
+      },
+      {
+        "date": "2026-12-16",
+        "open": 35875.921875,
+        "high": 36947.41015625,
+        "low": 34847.87890625,
+        "close": 36866.51953125,
+        "volume": 4723000
+      },
+      {
+        "date": "2026-12-17",
+        "open": 37487.8515625,
+        "high": 38411.44921875,
+        "low": 37487.8515625,
+        "close": 38267.23046875,
+        "volume": 0
+      }
+    ]
+  },
+  {
+    "source": "Yahoo 費城半導體 ^SOX",
+    "ok": true,
+    "seconds": 0.3,
+    "rows": 8211,
+    "first": "date    1994-05-04 00:00:00-04:00\ndate                   1994-05-04\ndtype: object",
+    "last": "date    2026-12-16 00:00:00-05:00\ndate                   2026-12-16\ndtype: object",
+    "last_3": [
+      {
+        "date": "2026-12-14",
+        "open": 9160.5595703125,
+        "high": 9385.2802734375,
+        "low": 8883.33984375,
+        "close": 8886.080078125,
+        "volume": 0
+      },
+      {
+        "date": "2026-12-15",
+        "open": 8998.48046875,
+        "high": 9122.509765625,
+        "low": 8838.2998046875,
+        "close": 8840.1904296875,
+        "volume": 0
+      },
+      {
+        "date": "2026-12-16",
+        "open": 9306.349609375,
+        "high": 9461.0302734375,
+        "low": 9061.2099609375,
+        "close": 9369.9296875,
+        "volume": 0
+      }
+    ]
+  },
+  {
+    "source": "期交所 每筆成交（30 日）",
+    "ok": false,
+    "seconds": 38.8,
+    "error": "StopIteration: ",
+    "trace": "Traceback (most recent call last):\n  File \"/home/runner/work/tx-trend-lab/tx-trend-lab/scripts/probe_sources.py\", line 27, in run\n    detail = fn()\n             ^^^^\n  File \"/home/runner/work/tx-trend-lab/tx-trend-lab/scripts/probe_sources.py\", line 69, in probe_tick\n    ticks = taifex_tick.download_csv(links[0])\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/tx-trend-lab/tx-trend-lab/src/ttl/sources/taifex_tick.py\", line 47, in download_csv\n    name = next(n for n in z.namelist() if n.lower().endswith(\".csv\"))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nStopIteration\n"
+  }
+]
