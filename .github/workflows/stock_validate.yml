@@ -1,0 +1,39 @@
+name: 台股當沖驗證
+
+on:
+  workflow_dispatch:
+    inputs:
+      open_holdout:
+        description: "開啟保留段（2026 起）？須 Neo 同意，填 yes"
+        required: false
+        default: "no"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - name: 測試
+        run: python -m pytest -q
+      - name: 驗證
+        run: |
+          if [ "${{ github.event.inputs.open_holdout }}" = "yes" ]; then
+            python scripts/run_stock_validation.py --open-holdout
+          else
+            python scripts/run_stock_validation.py
+          fi
+      - name: 存檔
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add reports
+          git commit -m "台股當沖驗證 $(date -u +%Y-%m-%dT%H:%MZ)" || true
+          git pull --rebase && git push
