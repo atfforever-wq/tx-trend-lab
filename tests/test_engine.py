@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -99,3 +100,15 @@ def test_full_pipeline_on_synthetic_series():
     assert 0 <= r["hit_rate"] <= 1
     k = forecasts.calibrate_k(d, "atr14")
     assert abs(forecasts.score_range(d, "atr14", k)["coverage"] - 0.8) < 0.02
+
+
+def test_sox_alignment_uses_only_prior_us_session():
+    d = pd.DataFrame({"date": ["2026-12-15", "2026-12-16", "2026-12-17"], "close": [1, 2, 3]})
+    sox = pd.DataFrame({"date": ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"],
+                        "close": [100.0, 110.0, 99.0, 99.0]})
+    x = forecasts.add_sox(d, sox)
+    # 台股 12/16 可用的是美股 12/15（+10%），不能用 12/16 當天
+    assert x.loc[1, "sret"] == pytest.approx(0.10)
+    assert x.loc[2, "sret"] == pytest.approx(-0.10)
+    assert x.loc[1, "next_sret"] == pytest.approx(-0.10)
+    assert forecasts.sox_call(x).tolist()[:2] == [1, -1]
