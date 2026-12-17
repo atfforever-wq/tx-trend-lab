@@ -25,6 +25,18 @@ COST_PTS = float(os.environ.get("COST_PTS", "6"))
 OPEN_HOLDOUT = os.environ.get("OPEN_HOLDOUT") == "1"
 
 
+def load_sox(use_cache: bool):
+    import pandas as pd
+    path = ROOT / "data" / "sox.csv"
+    if use_cache and path.exists():
+        return pd.read_csv(path)
+    from ttl.sources import yahoo
+    df = yahoo.fetch_daily("^SOX", "max")
+    path.parent.mkdir(exist_ok=True)
+    df.to_csv(path, index=False)
+    return df
+
+
 def seg(df, name, col="date"):
     a, b = SEGMENTS[name]
     return df[(df[col] >= a) & (df[col] <= b)]
@@ -33,6 +45,8 @@ def seg(df, name, col="date"):
 def main(use_cache: bool = False):
     raw = data.load(refresh=not use_cache)
     d = forecasts.add_forecasts(indicators.add_indicators(raw))
+    sox = load_sox(use_cache)
+    d = forecasts.add_sox(d, sox)
     names = ["開發段", "驗證段"] + (["保留段"] if OPEN_HOLDOUT else [])
     out = {"generated": datetime.now(TPE).isoformat(timespec="minutes"),
            "data": {"rows": len(d), "first": d["date"].iloc[0], "last": d["date"].iloc[-1],
@@ -43,6 +57,15 @@ def main(use_cache: bool = False):
     # 判斷：J1、J4
     for key, hz in (("J1隔日方向", "1d"), ("J4五日方向", "5d")):
         out["judgments"][key] = {n: forecasts.score_direction(seg(d, n), hz) for n in names}
+    # 判斷 v1.2：費半領先（beta、k 只在開發段估計）
+    dev0 = seg(d, "開發段")
+    beta = forecasts.fit_sox_beta(dev0)
+    k_sox = forecasts.calibrate_k_sox(dev0, beta)
+    out["judgments"]["J1v12費半隔日方向"] = {
+        n: forecasts.score_direction_with(seg(d, n), forecasts.sox_call(seg(d, n)), "1d") for n in names}
+    out["judgments"]["J2v12費半區間"] = {
+        "beta": round(beta, 4), "k": k_sox,
+        **{n: forecasts.score_range_sox(seg(d, n), beta, k_sox) for n in names}}
     # 判斷：J2（k 只在開發段校準）
     dev = seg(d, "開發段")
     k_atr, k_base = forecasts.calibrate_k(dev, "atr14"), forecasts.calibrate_k(dev, "range20")
@@ -87,6 +110,7 @@ def main(use_cache: bool = False):
         "J2隔日區間_80%": [round(last["close"] - k_atr * last["atr14"] - shift),
                           round(last["close"] + k_atr * last["atr14"] - shift)],
         "orders": orders,
+        "J1v12費半隔日方向": latest_sox_call(d, sox, out),
     }
 
     rep = ROOT / "reports"
@@ -104,12 +128,27 @@ def main(use_cache: bool = False):
     return out
 
 
+def latest_sox_call(d, sox, out):
+    """收盤後到隔天開盤前：若已有台股最後交易日當天（含）之後的美股收盤，給出下一交易日方向。"""
+    last_tx = d["date"].iloc[-1]
+    s = sox[["date", "close"]].copy()
+    s["sret"] = s["close"].pct_change()
+    later = s[s["date"] >= last_tx]
+    passed = out["judgments"]["J1v12費半隔日方向"]["驗證段"].get("pass")
+    if later.empty:
+        return {"call": "等待今晚費半收盤（約台北時間 05:00）", "validation": "驗證段通過" if passed else "未通過驗證"}
+    r = float(later["sret"].iloc[-1])
+    return {"sox_date": later["date"].iloc[-1], "sox_return_pct": round(r * 100, 2),
+            "call": "偏漲" if r > 0 else ("偏跌" if r < 0 else "不判斷"),
+            "validation": "驗證段通過" if passed else "未通過驗證"}
+
+
 def to_md(o, names):
     L = [f"# 歷史驗證報告　{o['generated']}", "",
          f"資料：{o['data']['first']} ～ {o['data']['last']}，{o['data']['rows']} 個交易日，換月 {o['data']['rolls']} 次。"
          f"來回成本假設 {o['cost_pts_round_trip']} 點。保留段：{'已開啟' if o['holdout_open'] else '鎖定中'}。", "",
          "## 一、方向判斷", "", "| 項目 | 段別 | 樣本 | 命中率 | 基準 | p 值 | 結果 |", "|---|---|---|---|---|---|---|"]
-    for k in ("J1隔日方向", "J4五日方向"):
+    for k in ("J1隔日方向", "J1v12費半隔日方向", "J4五日方向"):
         for n in names:
             r = o["judgments"][k][n]
             if r.get("n"):
@@ -119,6 +158,9 @@ def to_md(o, names):
     for n in names:
         m, b = j2[n]["model"], j2[n]["baseline"]
         L.append(f"| {n} | {m['coverage']:.1%} | {m['avg_width']:.0f} | {b['coverage']:.1%} | {b['avg_width']:.0f} |")
+    j3 = o["judgments"]["J2v12費半區間"]
+    L += ["", f"v1.2 費半調整中心（beta={j3['beta']}，k={j3['k']}）：" + "；".join(
+        f"{n} 涵蓋率 {j3[n]['coverage']:.1%}、平均寬度 {j3[n]['avg_width']:.0f}" for n in names)]
     L += ["", "## 三、交易規則（1 口微台，扣成本）", "",
           "| 規則 | 段別 | 筆數 | 勝率 | 獲利因子 | 每筆淨期望(點) | p 值 | 淨利(元) | 最大回撤(點) | 獲利年度 | 結果 |",
           "|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -132,7 +174,10 @@ def to_md(o, names):
     lt = o["latest"]
     L += ["", f"## 四、最新判斷（{lt['date']} 收盤，{lt['contract']}，收 {lt['close']:.0f}）", "",
           f"- 趨勢狀態：{lt['trend']}", f"- 隔日方向：{lt['J1隔日方向']}",
-          f"- 隔日 80% 區間：{lt['J2隔日區間_80%'][0]} ～ {lt['J2隔日區間_80%'][1]}", ""]
+          f"- 隔日 80% 區間：{lt['J2隔日區間_80%'][0]} ～ {lt['J2隔日區間_80%'][1]}",
+          f"- 費半領先判斷（v1.2）：{lt['J1v12費半隔日方向'].get('call')}"
+          + (f"（費半 {lt['J1v12費半隔日方向']['sox_date']} {lt['J1v12費半隔日方向']['sox_return_pct']}%）" if 'sox_date' in lt['J1v12費半隔日方向'] else "")
+          + f"，{lt['J1v12費半隔日方向']['validation']}", ""]
     if lt["orders"]:
         L += ["| 規則 | 方向 | 觸價進場 | 停損 | 目標 | 最長持有 | 驗證狀態 |", "|---|---|---|---|---|---|---|"]
         for od in lt["orders"]:
