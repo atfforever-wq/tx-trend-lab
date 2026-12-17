@@ -1,0 +1,271 @@
+{
+  "generated": "2026-12-17T16:25+08:00",
+  "data": {
+    "rows": 5398,
+    "first": "2005-01-03",
+    "last": "2026-12-17",
+    "rolls": 264
+  },
+  "cost_pts_round_trip": 6.0,
+  "holdout_open": false,
+  "judgments": {
+    "J1隔日方向": {
+      "開發段": {
+        "n": 2147,
+        "hits": 1098,
+        "hit_rate": 0.511,
+        "baseline": 0.5472752678155566,
+        "p_value": 0.9996,
+        "required_hits": 1214,
+        "pass": false,
+        "baseline_always_up": 0.547,
+        "baseline_momentum": 0.487,
+        "coverage_of_days": 0.871
+      },
+      "驗證段": {
+        "n": 849,
+        "hits": 431,
+        "hit_rate": 0.508,
+        "baseline": 0.5535924617196702,
+        "p_value": 0.9967,
+        "required_hits": 495,
+        "pass": false,
+        "baseline_always_up": 0.554,
+        "baseline_momentum": 0.498,
+        "coverage_of_days": 0.872
+      }
+    },
+    "J4五日方向": {
+      "開發段": {
+        "n": 2154,
+        "hits": 1122,
+        "hit_rate": 0.521,
+        "baseline": 0.5919220055710307,
+        "p_value": 1.0,
+        "required_hits": 1313,
+        "pass": false,
+        "baseline_always_up": 0.592,
+        "baseline_momentum": 0.514,
+        "coverage_of_days": 0.874
+      },
+      "驗證段": {
+        "n": 853,
+        "hits": 452,
+        "hit_rate": 0.53,
+        "baseline": 0.593200468933177,
+        "p_value": 0.9999,
+        "required_hits": 531,
+        "pass": false,
+        "baseline_always_up": 0.593,
+        "baseline_momentum": 0.479,
+        "coverage_of_days": 0.876
+      }
+    },
+    "J2隔日區間": {
+      "k_atr14": 1.194,
+      "k_baseline_range20": 1.357,
+      "開發段": {
+        "model": {
+          "n": 2465,
+          "coverage": 0.8,
+          "avg_width": 249.47431156186616
+        },
+        "baseline": {
+          "n": 2465,
+          "coverage": 0.8,
+          "avg_width": 246.02206312373227
+        }
+      },
+      "驗證段": {
+        "model": {
+          "n": 974,
+          "coverage": 0.7782340862422998,
+          "avg_width": 511.2531824581988
+        },
+        "baseline": {
+          "n": 974,
+          "coverage": 0.7371663244353183,
+          "avg_width": 475.8951630390144
+        }
+      }
+    }
+  },
+  "strategies": {
+    "S1趨勢回檔": {
+      "開發段": {
+        "trades": 60,
+        "win_rate": 0.417,
+        "avg_win_pts": 179.9,
+        "avg_loss_pts": -152.9,
+        "profit_factor": 0.84,
+        "expectancy_gross_pts": -8.2,
+        "expectancy_net_pts": -14.2,
+        "t_stat": -0.59,
+        "p_value": 0.7225,
+        "total_net_pts": -853.0,
+        "total_net_ntd_1tmf": -8532.0,
+        "max_drawdown_pts": 1183.0,
+        "years_positive": "3/10",
+        "by_year_net_pts": {
+          "2010": -439.0,
+          "2011": 242.0,
+          "2012": -234.0,
+          "2013": -617.0,
+          "2014": -88.0,
+          "2015": 170.0,
+          "2016": 585.0,
+          "2017": -161.0,
+          "2018": -187.0,
+          "2019": -124.0
+        },
+        "avg_days": 6.3,
+        "gross_only": -8.2,
+        "verdict": {
+          "pass": false,
+          "checks": {
+            "交易數≥30": true,
+            "扣成本期望值>0且p<0.05": "False",
+            "獲利因子≥1.2": "False",
+            "獲利年度≥60%": false,
+            "最大回撤≤總淨利50%": "False"
+          }
+        }
+      },
+      "驗證段": {
+        "trades": 23,
+        "win_rate": 0.391,
+        "avg_win_pts": 383.0,
+        "avg_loss_pts": -353.0,
+        "profit_factor": 0.7,
+        "expectancy_gross_pts": -59.0,
+        "expectancy_net_pts": -65.0,
+        "t_stat": -0.73,
+        "p_value": 0.768,
+        "total_net_pts": -1494.0,
+        "total_net_ntd_1tmf": -14945.0,
+        "max_drawdown_pts": 2578.0,
+        "years_positive": "1/5",
+        "by_year_net_pts": {
+          "2020": 317.0,
+          "2021": -83.0,
+          "2022": -1042.0,
+          "2023": -637.0,
+          "2024": -50.0
+        },
+        "avg_days": 6.6,
+        "gross_only": -59.0,
+        "verdict": {
+          "pass": false,
+          "checks": {
+            "交易數≥30": false,
+            "扣成本期望值>0且p<0.05": "False",
+            "獲利因子≥1.2": "False",
+            "獲利年度≥60%": false,
+            "最大回撤≤總淨利50%": "False"
+          }
+        }
+      }
+    },
+    "S2區間突破": {
+      "開發段": {
+        "trades": 133,
+        "win_rate": 0.346,
+        "avg_win_pts": 305.4,
+        "avg_loss_pts": -178.2,
+        "profit_factor": 0.91,
+        "expectancy_gross_pts": -4.9,
+        "expectancy_net_pts": -10.9,
+        "t_stat": -0.48,
+        "p_value": 0.6848,
+        "total_net_pts": -1454.0,
+        "total_net_ntd_1tmf": -14539.0,
+        "max_drawdown_pts": 4156.0,
+        "years_positive": "4/11",
+        "by_year_net_pts": {
+          "2010": 119.0,
+          "2011": -886.0,
+          "2012": 1739.0,
+          "2013": -532.0,
+          "2014": 26.0,
+          "2015": -963.0,
+          "2016": -293.0,
+          "2017": -172.0,
+          "2018": -1689.0,
+          "2019": 1331.0,
+          "2020": -135.0
+        },
+        "avg_days": 12.8,
+        "gross_only": -4.9,
+        "verdict": {
+          "pass": false,
+          "checks": {
+            "交易數≥30": true,
+            "扣成本期望值>0且p<0.05": "False",
+            "獲利因子≥1.2": "False",
+            "獲利年度≥60%": false,
+            "最大回撤≤總淨利50%": "False"
+          }
+        }
+      },
+      "驗證段": {
+        "trades": 54,
+        "win_rate": 0.463,
+        "avg_win_pts": 570.7,
+        "avg_loss_pts": -383.7,
+        "profit_factor": 1.28,
+        "expectancy_gross_pts": 64.1,
+        "expectancy_net_pts": 58.1,
+        "t_stat": 0.81,
+        "p_value": 0.208,
+        "total_net_pts": 3139.0,
+        "total_net_ntd_1tmf": 31387.0,
+        "max_drawdown_pts": 1972.0,
+        "years_positive": "3/5",
+        "by_year_net_pts": {
+          "2020": 2017.0,
+          "2021": 147.0,
+          "2022": 2314.0,
+          "2023": -997.0,
+          "2024": -343.0
+        },
+        "avg_days": 12.9,
+        "gross_only": 64.1,
+        "verdict": {
+          "pass": false,
+          "checks": {
+            "交易數≥30": true,
+            "扣成本期望值>0且p<0.05": false,
+            "獲利因子≥1.2": "True",
+            "獲利年度≥60%": true,
+            "最大回撤≤總淨利50%": "False"
+          }
+        }
+      }
+    }
+  },
+  "latest": {
+    "date": "2026-12-17",
+    "contract": "202701",
+    "close": 38529.0,
+    "trend": "空頭",
+    "J1隔日方向": "偏跌",
+    "J2隔日區間_80%": [
+      36717,
+      40341
+    ],
+    "orders": [
+      {
+        "strategy": "S2區間突破",
+        "side": -1,
+        "entry": 34916,
+        "stop": 37951,
+        "target": 28845,
+        "max_hold": 30,
+        "trail": "hh10",
+        "signal_date": "2026-12-17",
+        "reason": "非多頭，掛20日低點跌破",
+        "validation": "未通過驗證"
+      }
+    ]
+  }
+}
