@@ -1,0 +1,42 @@
+{
+  "chips_fut_inst": {
+    "rows": 6240,
+    "cols": [
+      "futures_id",
+      "date",
+      "institutional_investors",
+      "long_deal_volume",
+      "long_deal_amount",
+      "short_deal_volume",
+      "short_deal_amount",
+      "long_open_interest_balance_volume",
+      "long_open_interest_balance_amount",
+      "short_open_interest_balance_volume",
+      "short_open_interest_balance_amount"
+    ],
+    "first": "2018-06-05",
+    "last": "2026-12-17"
+  },
+  "chips_opt_inst": {
+    "rows": 12480,
+    "cols": [
+      "option_id",
+      "date",
+      "call_put",
+      "institutional_investors",
+      "long_deal_volume",
+      "long_deal_amount",
+      "short_deal_volume",
+      "short_deal_amount",
+      "long_open_interest_balance_volume",
+      "long_open_interest_balance_amount",
+      "short_open_interest_balance_volume",
+      "short_open_interest_balance_amount"
+    ],
+    "first": "2018-06-05",
+    "last": "2026-12-17"
+  },
+  "txo_pcr": {
+    "error": "HTTPError: 504 Server Error: Gateway Timeout for url: https://api.finmindtrade.com/api/v4/data?dataset=TaiwanOptionDaily&data_id=TXO&start_date=2024-01-01&end_date=2024-12-31"
+  }
+}
