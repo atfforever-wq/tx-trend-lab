@@ -1,0 +1,8 @@
+{
+  "version": "v1.2",
+  "beta": 0.4529,
+  "k": 1.182,
+  "frozen": "2026-12-17",
+  "source": "開發段 2010-2019 估計（reports/validation_20261217_1641.json）",
+  "holdout": {"n": 715, "hit_rate": "67.4%", "baseline": "55.1%", "report": "reports/validation_20261217_1653.md"}
+}
