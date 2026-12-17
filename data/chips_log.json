@@ -37,6 +37,14 @@
     "last": "2026-12-17"
   },
   "txo_pcr": {
-    "error": "HTTPError: 504 Server Error: Gateway Timeout for url: https://api.finmindtrade.com/api/v4/data?dataset=TaiwanOptionDaily&data_id=TXO&start_date=2024-01-01&end_date=2024-12-31"
+    "rows": 4156,
+    "first": "2010-01-04",
+    "last": "2026-12-17",
+    "cols": [
+      "date",
+      "call",
+      "put",
+      "pcr_oi"
+    ]
   }
 }
