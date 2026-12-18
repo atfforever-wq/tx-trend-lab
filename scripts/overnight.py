@@ -135,6 +135,24 @@ def factor_score(m: dict) -> dict:
     return {"score": sc, "items": items or ["無加減分項目"], "missing": missing}
 
 
+def hmm_high_vol(tx) -> dict | None:
+    """ON2-D 防守版：兩狀態高斯隱藏馬可夫模型（hmmlearn）判斷目前是否處於高波動狀態。
+    以 2010 起台指期日報酬配適，取最後一天的狀態。研究（2020～2026 逐月重配、樣本外）：
+    ON2 且低波動才做 → 最大回撤 −8.6%／−9.2%／−10.4%（ON2 為 −22%／−10%／−15%），但報酬也較低。"""
+    try:
+        import numpy as np
+        from hmmlearn.hmm import GaussianHMM
+        r = (tx["close"].diff() / tx["raw_close"].shift()).dropna()
+        r = r[tx["date"].iloc[r.index] >= "2010-01-01"].values.reshape(-1, 1)
+        hm = GaussianHMM(n_components=2, covariance_type="full", n_iter=200, random_state=0).fit(r)
+        hi = int(np.argmax(hm.covars_.ravel()))
+        st = hm.predict(r)
+        vol = float(np.sqrt(hm.covars_.ravel()[st[-1]]) * 100)
+        return {"high_vol": bool(st[-1] == hi), "state_daily_vol_pct": round(vol, 2)}
+    except Exception as e:
+        return {"error": str(e)[:120]}
+
+
 def lock(tx, m=None):
     st = trend_state(tx)
     today = now().strftime("%Y-%m-%d")
@@ -148,6 +166,7 @@ def lock(tx, m=None):
     rec = {"id": f"{VERSION}-{today}", "version": VERSION, "trade_date": today,
            "action": "做多1口微台" if st["up"] else "空手", **st,
            **({"on2": (lambda fs: {**fs, "action": "做多1口微台" if (fs["score"] >= 1 or (st["up"] and fs["score"] >= 0)) else "空手"})(factor_score(m))} if m else {}),
+           "hmm": hmm_high_vol(tx),
            "locked_at": t.isoformat(timespec="seconds"),
            "status": "locked" if t.hour * 60 + t.minute < 13 * 60 + 40 else "late"}
     aj(LOCKS, rec)
@@ -208,6 +227,10 @@ def page(tx, m):
     o2 = (cur or {}).get("on2")
     on2html = (f"<hr><div class='s'>ON2 綜合判斷（籌碼＋國際，影子紀錄，待前瞻驗證）</div><div style='font-size:22px;font-weight:700'>{e(o2['action'])}｜分數 {e(o2.get('score','—'))}</div>"
                f"<div class='s'>{e('；'.join(o2.get('items',[])))}{'｜缺資料：' + e('、'.join(o2['missing'])) if o2.get('missing') else ''}</div>") if o2 else ""
+    hm = (cur or {}).get("hmm") or {}
+    if o2 and "high_vol" in hm:
+        d_act = o2["action"] if not hm["high_vol"] else "空手"
+        on2html += f"<div class='s'>ON2-D 防守版（高波動狀態一律空手）：<b>{e(d_act)}</b>｜目前{'高' if hm['high_vol'] else '低'}波動狀態（日波動約 {e(hm['state_daily_vol_pct'])}%）</div>"
     hist = "".join(f"<tr><td>{e(r['trade_date'])}</td><td>{e(r['action'])}</td><td>{e(sc.get(r['id'], {}).get('pnl_ntd', '待計'))}</td></tr>" for r in reversed(locks[-30:]))
     out = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台指 過夜順勢與市場體質</title><style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;background:#fafafa;color:#222}}
