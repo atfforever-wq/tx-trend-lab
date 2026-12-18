@@ -184,6 +184,13 @@ def daily():
         msgs.append(("20 日線上穿 60 日線（黃金交叉）" if ma20.iloc[-1] > ma60.iloc[-1] else "20 日線下穿 60 日線（死亡交叉）", 1))
     if up(-1) != up(-2):
         msgs.append(("ON1 轉為「做多」：明天起符合過夜做多條件" if up(-1) else "ON1 轉為「空手」：明天起停止過夜做多", 2))
+    try:
+        recs = [json.loads(x) for x in (ROOT / "ledger" / "overnight.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        a = [r.get("on2", {}).get("action") for r in recs if r.get("on2")]
+        if len(a) >= 2 and a[-1] != a[-2]:
+            msgs.append((f"ON2 綜合判斷由「{a[-2]}」轉為「{a[-1]}」", 2))
+    except Exception as e:
+        print("ON2 轉向檢查失敗", e)
     for text, lv in msgs:
         push(f"趨勢轉折：{text}", f"台指期 {tx['raw_close'].iloc[-1]:.0f}（{d0}）\n詳見網頁。", lv, f"turn-{text}-{d0}")
     try:

@@ -191,7 +191,13 @@ def page(tx, m):
     tot = sum(t["pnl_ntd"] for t in trades)
     wins = sum(1 for t in trades if t["pnl_ntd"] > 0)
     color = "#c0392b" if st["up"] else "#555"
-    act = cur["action"] if cur and cur["trade_date"] == now().strftime("%Y-%m-%d") else ("下一交易日：" + ("做多1口微台" if st["up"] else "空手"))
+    today_rec = cur if cur and cur["trade_date"] == now().strftime("%Y-%m-%d") else None
+    if today_rec and today_rec.get("on2"):
+        act = "主判斷 ON2：" + today_rec["on2"]["action"] + "｜ON1：" + today_rec["action"]
+    elif today_rec:
+        act = "ON1：" + today_rec["action"]
+    else:
+        act = "下一交易日 12:20 判斷（ON1 趨勢目前：" + ("多頭" if st["up"] else "非多頭") + "）"
     oi = m.get("futures_oi", {})
     oi_rows = "".join(f"<tr><td>{e(k)}</td><td>{e(v['net_oi'])}</td><td>{e(v['chg5'])}</td><td>{e(v['date'])}</td></tr>" for k, v in oi.items())
     cf = m.get("cash_flows_億", [])
