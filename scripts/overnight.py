@@ -110,7 +110,32 @@ def monitor(tx: pd.DataFrame) -> dict:
     return m
 
 
-def lock(tx):
+def factor_score(m: dict) -> dict:
+    """ON2 綜合分數（2026-12-18 依 2018-07～2026-12 研究訂定，屬樣本內，需前瞻驗證）：
+    +1 外資台指期淨部位 5 日回補 > 5,000 口；+1 投信 5 日加多 > 3,000 口；+1 VIX 收盤 > 25；
+    +1 昨晚費半 < −2%；−1 昨晚費半 > +2%。分數 ≥ 1 → 做多；ON1 多頭且分數 ≥ 0 → 做多；其餘空手。"""
+    f, g = m.get("futures_oi", {}), m.get("global", {})
+    items = []
+    fi5 = (f.get("外資") or {}).get("chg5")
+    it5 = (f.get("投信") or {}).get("chg5")
+    vix = (g.get("VIX") or {}).get("close")
+    sox = (g.get("費半") or {}).get("chg1_pct")
+    sc = 0
+    if fi5 is not None and fi5 > 5000:
+        sc += 1; items.append(f"外資期貨5日回補 {fi5:+,} 口 +1")
+    if it5 is not None and it5 > 3000:
+        sc += 1; items.append(f"投信期貨5日加多 {it5:+,} 口 +1")
+    if vix is not None and vix > 25:
+        sc += 1; items.append(f"VIX {vix} > 25 +1")
+    if sox is not None and sox < -2:
+        sc += 1; items.append(f"昨晚費半 {sox}% 大跌 +1")
+    if sox is not None and sox > 2:
+        sc -= 1; items.append(f"昨晚費半 {sox}% 大漲 −1（歷史上大漲後隔夜反而偏弱）")
+    missing = [k for k, v in (("外資", fi5), ("投信", it5), ("VIX", vix), ("費半", sox)) if v is None]
+    return {"score": sc, "items": items or ["無加減分項目"], "missing": missing}
+
+
+def lock(tx, m=None):
     st = trend_state(tx)
     today = now().strftime("%Y-%m-%d")
     if today <= st["based_on"]:
@@ -122,6 +147,7 @@ def lock(tx):
     t = now()
     rec = {"id": f"{VERSION}-{today}", "version": VERSION, "trade_date": today,
            "action": "做多1口微台" if st["up"] else "空手", **st,
+           **({"on2": (lambda fs: {**fs, "action": "做多1口微台" if (fs["score"] >= 1 or (st["up"] and fs["score"] >= 0)) else "空手"})(factor_score(m))} if m else {}),
            "locked_at": t.isoformat(timespec="seconds"),
            "status": "locked" if t.hour * 60 + t.minute < 13 * 60 + 40 else "late"}
     aj(LOCKS, rec)
@@ -132,10 +158,10 @@ def lock(tx):
 def score(tx):
     done = {r["id"] for r in rj(SCORES)}
     for f in rj(LOCKS):
-        if f["id"] in done or f["action"] == "空手":
-            if f["id"] not in done and f["action"] == "空手" and (tx["date"] >= f["trade_date"]).any():
-                aj(SCORES, {"id": f["id"], "trade_date": f["trade_date"], "pnl_pts": 0, "pnl_ntd": 0, "note": "空手"})
+        if f["id"] in done:
             continue
+        on1 = f["action"] != "空手"
+        on2 = (f.get("on2") or {}).get("action", "空手") != "空手"
         day = tx[tx["date"] == f["trade_date"]]
         nxt = tx[tx["date"] > f["trade_date"]]
         if day.empty and not nxt.empty:
@@ -145,13 +171,12 @@ def score(tx):
             continue
         d0, d1 = day.iloc[0], nxt.iloc[0]
         entry = float(d0["raw_close"])
-        exit_ = float(d1["open"] - (d1["close"] - d1["raw_close"]))
-        if int(d1.get("roll", 0)) == 1:          # 換月日：以調整後價差計算
-            exit_ = entry + float(d1["open"] - d0["close"])
+        exit_ = entry + float(d1["open"] - d0["close"])      # 換月調整後的價差，換月日也正確
         pts = exit_ - entry - COST_PTS
         aj(SCORES, {"id": f["id"], "trade_date": f["trade_date"], "exit_date": d1["date"], "entry": entry,
-                    "exit": round(exit_), "pnl_pts": round(pts), "pnl_ntd": round(pts * MULT),
-                    "counted": f["status"] == "locked"})
+                    "exit": round(exit_), "pnl_pts": round(pts) if on1 else 0, "pnl_ntd": round(pts * MULT) if on1 else 0,
+                    "on2_pnl_ntd": (round(pts * MULT) if on2 else 0) if "on2" in f else None,
+                    "note": "" if on1 else "空手", "counted": f["status"] == "locked"})
 
 
 def page(tx, m):
@@ -161,6 +186,8 @@ def page(tx, m):
     sc = {r["id"]: r for r in rj(SCORES)}
     cur = locks[-1] if locks else None
     trades = [sc[r["id"]] for r in locks if r["id"] in sc and r["action"] != "空手" and sc[r["id"]].get("counted", True)]
+    t2 = [sc[r["id"]] for r in locks if r["id"] in sc and (r.get("on2") or {}).get("action", "空手") != "空手" and sc[r["id"]].get("counted", True)]
+    tot2 = sum(t.get("on2_pnl_ntd") or 0 for t in t2)
     tot = sum(t["pnl_ntd"] for t in trades)
     wins = sum(1 for t in trades if t["pnl_ntd"] > 0)
     color = "#c0392b" if st["up"] else "#555"
@@ -172,6 +199,9 @@ def page(tx, m):
     cf_head = "".join(f"<th>{e(k)}</th>" for k in (cf[0].keys() if cf else []) if k != "date")
     gl = m.get("global", {})
     gl_rows = "".join(f"<tr><td>{e(k)}</td><td>{e(v['close'])}</td><td>{e(v['chg1_pct'])}%</td><td>{e(v['chg20_pct'])}%</td><td>{e(v['date'])}</td></tr>" for k, v in gl.items())
+    o2 = (cur or {}).get("on2")
+    on2html = (f"<hr><div class='s'>ON2 綜合判斷（籌碼＋國際，影子紀錄，待前瞻驗證）</div><div style='font-size:22px;font-weight:700'>{e(o2['action'])}｜分數 {e(o2.get('score','—'))}</div>"
+               f"<div class='s'>{e('；'.join(o2.get('items',[])))}{'｜缺資料：' + e('、'.join(o2['missing'])) if o2.get('missing') else ''}</div>") if o2 else ""
     hist = "".join(f"<tr><td>{e(r['trade_date'])}</td><td>{e(r['action'])}</td><td>{e(sc.get(r['id'], {}).get('pnl_ntd', '待計'))}</td></tr>" for r in reversed(locks[-30:]))
     out = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台指 過夜順勢與市場體質</title><style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;background:#fafafa;color:#222}}
@@ -180,8 +210,9 @@ def page(tx, m):
 <h1 style="font-size:21px">台指 過夜順勢（ON1）與市場體質</h1>
 <div class="hero"><div class="s">今晚部位（12:50 鎖定；13:40～13:45 進場，隔天 08:45 開盤出場）</div><div class="big">{e(act)}</div>
 <div>趨勢：{'多頭（收盤 > 200 日線 且 20 日線 > 60 日線）' if st['up'] else '非多頭 → 空手'}｜台指期 {e(st['close'])}｜200 日線 {e(st['ma200'])}（{e(st['vs_ma200_pct'])}%）｜20／60 日線 {e(st['ma20'])}／{e(st['ma60'])}｜距高點 {e(st['from_peak_pct'])}%</div>
-<div class="s">依據 {e(st['based_on'])} 收盤</div></div>
-<div class="card"><b>前瞻實績（1 口微台，已扣 {COST_PTS} 點成本）</b>：{len(trades)} 筆，勝 {wins} 筆，累計 {tot:+,} 元
+<div class="s">依據 {e(st['based_on'])} 收盤</div>
+{on2html}</div>
+<div class="card"><b>前瞻實績（1 口微台，已扣 {COST_PTS} 點成本）</b>：{len(trades)} 筆，勝 {wins} 筆，累計 {tot:+,} 元｜ON2 影子：{len(t2)} 筆，累計 {tot2:+,} 元
 <div class="s">歷史回測（每晚平均，占合約價值）：2010–19 +0.008%｜2020–23 +0.076%｜2024–26 +0.073%；最差一晚 −6.4%。</div></div>
 <div class="card"><b>期貨三大法人淨未平倉（口）</b><table><tr><th>身分</th><th>淨部位</th><th>5 日變化</th><th>日期</th></tr>{oi_rows or '<tr><td colspan=4>暫無</td></tr>'}</table></div>
 <div class="card"><b>現貨三大法人買賣超（億元）</b><table><tr><th>日期</th>{cf_head}</tr>{cf_rows or '<tr><td>暫無</td></tr>'}</table></div>
@@ -198,7 +229,7 @@ def main():
     m = monitor(tx)
     if mode == "lock":
         score(tx)
-        lock(tx)
+        lock(tx, m)
     else:
         score(tx)
     page(tx, m)
