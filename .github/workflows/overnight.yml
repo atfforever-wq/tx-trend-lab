@@ -1,0 +1,45 @@
+name: 台指過夜順勢與市場體質
+
+on:
+  schedule:
+    - cron: "20 4 * * 1-5"    # 台北 12:20 鎖定今晚部位（預留排程延遲）
+    - cron: "30 9 * * 1-5"    # 台北 17:30 計分
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "lock 或 score"
+        required: false
+        default: "lock"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger
+  cancel-in-progress: false
+
+jobs:
+  overnight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 執行
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then M="${{ github.event.inputs.mode }}";
+          elif [ "${{ github.event.schedule }}" = "30 9 * * 1-5" ]; then M=score; else M=lock; fi
+          python scripts/overnight.py $M
+      - name: 存回
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for p in ledger docs/trend.html docs/monitor.json; do if [ -e "$p" ]; then git add "$p"; fi; done
+          git commit -m "過夜順勢 $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
+          git pull --rebase
+          git push
