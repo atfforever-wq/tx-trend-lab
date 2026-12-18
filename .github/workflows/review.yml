@@ -1,0 +1,36 @@
+name: 每月因素體檢
+
+on:
+  schedule:
+    - cron: "17 10 1 * *"     # 每月 1 日台北 18:17
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 更新資料
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        continue-on-error: true
+        run: |
+          python scripts/fetch_data.py
+          python scripts/fetch_chips.py
+      - name: 體檢
+        run: python scripts/review.py
+      - name: 存回
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add reports/factor_review.md data || true
+          git commit -m "因素月檢 $(date -u +%Y-%m-%d)" || echo "沒有變更"
+          git pull --rebase && git push
