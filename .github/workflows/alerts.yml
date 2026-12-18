@@ -1,0 +1,47 @@
+name: 重大波動與轉折提醒
+
+on:
+  schedule:
+    - cron: "*/10 0-21 * * 1-5"   # 台北 08:00～隔日 05:59，每 10 分鐘（GitHub 排程可能延遲 5～15 分鐘）
+    - cron: "45 9 * * 1-5"        # 台北 17:45 收盤後檢查趨勢轉折
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check、daily 或 probe"
+        required: false
+        default: "probe"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: alerts
+  cancel-in-progress: true
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 檢查
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then M="${{ github.event.inputs.mode }}";
+          elif [ "${{ github.event.schedule }}" = "45 9 * * 1-5" ]; then M=daily; else M=check; fi
+          python scripts/alerts.py $M
+      - name: 有提醒才存回
+        run: |
+          git config user.name  "tx-trend-lab-bot"
+          git config user.email "actions@users.noreply.github.com"
+          for p in ledger/alerts.jsonl reports/alerts_probe.md; do if [ -e "$p" ]; then git add "$p"; fi; done
+          git diff --cached --quiet && exit 0
+          git commit -m "提醒 $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase && git push
