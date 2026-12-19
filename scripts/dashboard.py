@@ -137,8 +137,20 @@ def main():
     mon = json.loads((ROOT / "docs" / "monitor.json").read_text(encoding="utf-8")) if (ROOT / "docs" / "monitor.json").exists() else {}
     locks = rj(ROOT / "ledger" / "overnight.jsonl")
     cur = locks[-1] if locks else {}
+    preview = {}
+    try:
+        import overnight as O
+        st = O.trend_state(tx)
+        fs = O.factor_score(mon) if mon else {"score": None, "items": [], "missing": []}
+        hm = O.hmm_high_vol(tx)
+        a2 = "做多1口微台" if fs["score"] is not None and (fs["score"] >= 1 or (st["up"] and fs["score"] >= 0)) else "空手"
+        preview = {"based_on": st["based_on"], "action": "做多1口微台" if st["up"] else "空手", **st,
+                   "on2": {**fs, "action": a2}, "hmm": hm}
+    except Exception as e:
+        print("預估失敗", e)
     payload = {
         "updated": now.strftime("%Y-%m-%d %H:%M"),
+        "preview": preview,
         "tx": tx_series(tx),
         "chips": chips_series(chips_history()),
         "global": global_series(),
@@ -221,12 +233,13 @@ const D=__DATA__;
 const $=id=>document.getElementById(id);const fmt=(v,d=0)=>v==null||v==='—'?'—':Number(v).toLocaleString('zh-TW',{maximumFractionDigits:d,minimumFractionDigits:d});
 const cls=v=>v>0?'pos':(v<0?'neg':'');const css=k=>getComputedStyle(document.body).getPropertyValue(k).trim();
 $('upd').textContent='更新：'+D.updated+'（台北時間）';
-const cur=D.current||{},o2=cur.on2||{},hm=cur.hmm||{},tr=(D.monitor||{}).trend||{};
+const today=D.updated.slice(0,10);const useP=!(D.current&&D.current.on2&&D.current.trade_date>=today);
+const cur=useP?(D.preview||{}):D.current,o2=cur.on2||{},hm=cur.hmm||{},tr=useP?(D.preview||{}):((D.monitor||{}).trend||{});
 const on2d=o2.action?(hm.high_vol?'空手':o2.action):'—';
 $('sig').textContent='ON2-D：'+on2d;$('sig').style.color=on2d.includes('做多')?css('--up'):css('--text-primary');
-$('sigd').innerHTML='ON2：'+(o2.action||'—')+'　ON1：'+(cur.action||'—')+'<br>交易日 '+(cur.trade_date||'—')+'（依 '+(cur.based_on||'—')+' 收盤）';
+$('sigd').innerHTML='ON2：'+(o2.action||'—')+'　ON1：'+(cur.action||'—')+'<br>'+(useP?'<b>預估</b>：依 '+(cur.based_on||'—')+' 收盤與最新籌碼；下一交易日 12:20 正式鎖定':'交易日 '+cur.trade_date+'（依 '+cur.based_on+' 收盤）');
 $('score').textContent=(o2.score??'—');$('items').innerHTML=(o2.items||[]).map(t=>'<span class="badge">'+t+'</span>').join('');
-$('regime').textContent=(tr.up?'多頭':'非多頭')+'｜'+(hm.high_vol?'高波動':'低波動');
+$('regime').textContent=(tr.up?'多頭':'非多頭')+'｜'+('high_vol' in hm?(hm.high_vol?'高波動':'低波動'):'波動待更新');
 $('regd').innerHTML='收盤 '+fmt(tr.close)+'　年線 '+fmt(tr.ma200)+'（'+fmt(tr.vs_ma200_pct,1)+'%）<br>20／60 日線 '+fmt(tr.ma20)+'／'+fmt(tr.ma60)+'　距高點 '+fmt(tr.from_peak_pct,1)+'%'+(hm.state_daily_vol_pct?'<br>目前狀態日波動約 '+hm.state_daily_vol_pct+'%':'');
 // KPI
 const k=[];const c=D.tx.candles,last=c[c.length-1],prev=c[c.length-2];
