@@ -221,5 +221,11 @@ def probe():
     print("\n".join(out))
 
 
+def test():
+    ok = bool(os.environ.get("NTFY_TOPIC", "").strip())
+    push("測試通知：台指提醒已連線", f"如果你在手機看到這則，代表重大波動與轉折提醒已經可以送達。{now():%m/%d %H:%M}", 1, f"test-{now():%Y%m%d%H%M}")
+    print("NTFY_TOPIC 已設定" if ok else "NTFY_TOPIC 未設定")
+
+
 if __name__ == "__main__":
-    {"check": check, "daily": daily, "probe": probe}[sys.argv[1] if len(sys.argv) > 1 else "check"]()
+    {"check": check, "daily": daily, "probe": probe, "test": test}[sys.argv[1] if len(sys.argv) > 1 else "check"]()

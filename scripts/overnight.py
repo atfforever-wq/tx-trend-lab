@@ -231,6 +231,12 @@ def page(tx, m):
     if o2 and "high_vol" in hm:
         d_act = o2["action"] if not hm["high_vol"] else "空手"
         on2html += f"<div class='s'>ON2-D 防守版（高波動狀態一律空手）：<b>{e(d_act)}</b>｜目前{'高' if hm['high_vol'] else '低'}波動狀態（日波動約 {e(hm['state_daily_vol_pct'])}%）</div>"
+    lb = rj(ROOT / "ledger" / "laoba.jsonl")
+    lb_live = [r for r in lb if r["date"] >= "2026-12-21"]
+    lbrows = "".join(f"<tr><td>{e(r['date'])}</td><td>{e(r['trend'])}</td><td>{len(r['trades'])}</td><td>{r['ntd']:+,}</td></tr>" for r in reversed(lb[-10:]))
+    lbhtml = (f"<div class='card'><b>LB1 老巴式盤中（影子模擬，1 口微台，扣 8 點）</b>：前瞻 {len(lb_live)} 天，累計 {sum(r['ntd'] for r in lb_live):+,} 元"
+              f"｜含 12/18 前回補共 {len(lb)} 天，累計 {sum(r['ntd'] for r in lb):+,} 元"
+              f"<table><tr><th>日期</th><th>方向</th><th>筆數</th><th>損益（元）</th></tr>{lbrows}</table></div>") if lb else ""
     hist = "".join(f"<tr><td>{e(r['trade_date'])}</td><td>{e(r['action'])}</td><td>{e(sc.get(r['id'], {}).get('pnl_ntd', '待計'))}</td></tr>" for r in reversed(locks[-30:]))
     out = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>台指 過夜順勢與市場體質</title><style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;background:#fafafa;color:#222}}
@@ -243,6 +249,7 @@ def page(tx, m):
 {on2html}</div>
 <div class="card"><b>前瞻實績（1 口微台，已扣 {COST_PTS} 點成本）</b>：{len(trades)} 筆，勝 {wins} 筆，累計 {tot:+,} 元｜ON2 影子：{len(t2)} 筆，累計 {tot2:+,} 元
 <div class="s">歷史回測（每晚平均，占合約價值）：2010–19 +0.008%｜2020–23 +0.076%｜2024–26 +0.073%；最差一晚 −6.4%。</div></div>
+{lbhtml}
 <div class="card"><b>期貨三大法人淨未平倉（口）</b><table><tr><th>身分</th><th>淨部位</th><th>5 日變化</th><th>日期</th></tr>{oi_rows or '<tr><td colspan=4>暫無</td></tr>'}</table></div>
 <div class="card"><b>現貨三大法人買賣超（億元）</b><table><tr><th>日期</th>{cf_head}</tr>{cf_rows or '<tr><td>暫無</td></tr>'}</table></div>
 <div class="card"><b>國際指標</b><table><tr><th>項目</th><th>收盤</th><th>1 日</th><th>20 日</th><th>日期</th></tr>{gl_rows or '<tr><td colspan=5>暫無</td></tr>'}</table></div>
