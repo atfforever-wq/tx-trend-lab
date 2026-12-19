@@ -34,6 +34,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then M="${{ github.event.inputs.mode }}";
           elif [ "${{ github.event.schedule }}" = "30 9 * * 1-5" ]; then M=score; else M=lock; fi
+          if [ "$M" = "score" ]; then python scripts/intraday_sim.py || echo "盤中模擬失敗"; fi
           python scripts/overnight.py $M
       - name: 存回
         run: |
