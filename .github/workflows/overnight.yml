@@ -36,11 +36,12 @@ jobs:
           elif [ "${{ github.event.schedule }}" = "30 9 * * 1-5" ]; then M=score; else M=lock; fi
           if [ "$M" = "score" ]; then python scripts/intraday_sim.py || echo "盤中模擬失敗"; fi
           python scripts/overnight.py $M
+          python scripts/dashboard.py || echo "儀表板產生失敗"
       - name: 存回
         run: |
           git config user.name  "tx-trend-lab-bot"
           git config user.email "actions@users.noreply.github.com"
-          for p in ledger docs/trend.html docs/monitor.json; do if [ -e "$p" ]; then git add "$p"; fi; done
+          for p in ledger docs/trend.html docs/monitor.json docs/dashboard.html; do if [ -e "$p" ]; then git add "$p"; fi; done
           git commit -m "過夜順勢 $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
           git pull --rebase
           git push
