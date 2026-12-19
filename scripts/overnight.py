@@ -242,7 +242,7 @@ def page(tx, m):
 <title>台指 過夜順勢與市場體質</title><style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;background:#fafafa;color:#222}}
 .hero{{border:3px solid {color};border-radius:12px;padding:14px;background:#fff;margin-bottom:12px;line-height:1.7}} .big{{font-size:34px;font-weight:700;color:{color}}}
 .card{{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}} table{{width:100%;border-collapse:collapse;font-size:13px}} td,th{{border-bottom:1px solid #eee;padding:5px;text-align:center}} .s{{font-size:13px;color:#777}}</style></head><body>
-<h1 style="font-size:21px">台指 過夜順勢（ON1）與市場體質</h1>
+<h1 style="font-size:21px">台指 過夜順勢（ON1）與市場體質</h1><div class="s"><a href="dashboard.html">→ 完整投資儀表板（圖表、法人部位、策略績效）</a></div>
 <div class="hero"><div class="s">今晚部位（12:50 鎖定；13:40～13:45 進場，隔天 08:45 開盤出場）</div><div class="big">{e(act)}</div>
 <div>趨勢：{'多頭（收盤 > 200 日線 且 20 日線 > 60 日線）' if st['up'] else '非多頭 → 空手'}｜台指期 {e(st['close'])}｜200 日線 {e(st['ma200'])}（{e(st['vs_ma200_pct'])}%）｜20／60 日線 {e(st['ma20'])}／{e(st['ma60'])}｜距高點 {e(st['from_peak_pct'])}%</div>
 <div class="s">依據 {e(st['based_on'])} 收盤</div>
