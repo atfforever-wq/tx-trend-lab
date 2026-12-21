@@ -6,7 +6,7 @@
 table{width:100%;border-collapse:collapse;background:#fff;font-size:13px} th,td{border-bottom:1px solid #eee;padding:5px;text-align:center}
 .card{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px} h2{font-size:18px}</style></head><body>
 <h1 style="font-size:21px">台指期 開盤前方向判斷</h1>
-<div class='hero'><div class='lbl'>下一交易日方向</div><div class='call'>等待中</div><div>每個交易日早上 06:50～07:40 自動產生（夜盤收盤、費半收盤之後）</div></div>
+<div class='hero' style='border-color:#c0392b'><div class='lbl'>主判斷（v1.3 夜盤）：今天收盤 vs 昨天收盤</div><div class='call' style='color:#c0392b'>偏漲 <span class='conf'>可信度：很強</span></div><div class='small'>可信度最高（此級歷史命中 83%～86%）</div><div>夜盤收盤 <b>39571</b>（2.1%）｜預估開盤約 39571</div><div class='small'>以 2026-12-18 收盤 38757 為基準｜鎖定於 2026-12-21T09:36:20+08:00｜開盤後才鎖定，不計分</div></div><div class='hero' style='border-color:#c0392b'><div class='lbl'>對照判斷（v1.2 費半）</div><div class='call' style='color:#c0392b'>偏漲 <span class='conf'>可信度：弱</span></div><div class='small'>接近擲硬幣，不建議參考（此級歷史命中 49%～53%）</div><div>費半 2026-12-18：0.14%｜預估開盤 38782｜80% 區間 37045～40519</div><div class='small'>以 2026-12-18 收盤 38757 為基準｜鎖定於 2026-12-21T09:36:08+08:00｜開盤後才鎖定，不計分</div></div>
 <div class="card"><h2>驗證成績</h2>
 <table><tr><th>版本</th><th>依據</th><th>歷史（開發／驗證／保留）</th><th>前瞻全部</th><th>前瞻「強、很強」</th></tr>
 <tr><td>v1.3</td><td>夜盤收盤</td><td>69.0%／71.8%／75.5%</td><td>尚無樣本</td><td>尚無樣本</td></tr>
@@ -14,8 +14,8 @@ table{width:100%;border-collapse:collapse;background:#fff;font-size:13px} th,td{
 <div class="small">可信度分級（歷史）：v1.3 夜盤變動 ≥0.40% 為「很強」，三段命中 83%～86%；&lt;0.11% 為「弱」，約 50%。
 v1.2 費半 ≥2% 為「很強」，命中 75%～79%。前瞻滿 60 個交易日才判定是否「有效」（目前 v1.3 0、v1.2 0 天）。</div></div>
 <div class="card"><h2>最近紀錄</h2><table><tr><th>交易日</th><th>版本</th><th>訊號</th><th>判斷</th><th>可信度</th><th>實際</th><th>漲跌點</th><th>對錯</th></tr>
-<tr><td>2026-12-18</td><td>v1.3</td><td>夜盤 4.01%</td><td>偏漲</td><td>很強</td><td>偏漲</td><td>228</td><td>✅</td></tr><tr><td>2026-12-18</td><td>v1.2</td><td>費半 8.65%</td><td>偏漲</td><td>很強</td><td>偏漲</td><td>228</td><td>✅</td></tr></table></div>
+<tr><td>待開盤</td><td>v1.3</td><td>夜盤 2.1%</td><td>偏漲</td><td>很強</td><td></td><td></td><td>—</td></tr><tr><td>待開盤</td><td>v1.2</td><td>費半 0.14%</td><td>偏漲</td><td>弱</td><td></td><td></td><td>—</td></tr><tr><td>2026-12-18</td><td>v1.3</td><td>夜盤 4.01%</td><td>偏漲</td><td>很強</td><td>偏漲</td><td>228</td><td>✅</td></tr><tr><td>2026-12-18</td><td>v1.2</td><td>費半 8.65%</td><td>偏漲</td><td>很強</td><td>偏漲</td><td>228</td><td>✅</td></tr></table></div>
 <div class="card small">
 <p>判斷內容：當天日盤收盤相對前一日收盤的方向。v1.3 依台指期夜盤收盤（期交所每筆成交檔），v1.2 依前一晚費城半導體指數。資料：期交所、FinMind、Yahoo Finance；最新日盤資料 2026-12-18。</p>
 <p>限制：這兩個判斷的優勢都在開盤前就已反映（夜盤、跳空），開盤後才進場不保證獲利（SPEC 第 8.2、10 節）。這是個人研究紀錄，不是投資建議。</p>
-<p>頁面更新：2026-12-18 23:43（台北時間）</p></div></body></html>
+<p>頁面更新：2026-12-21 09:36（台北時間）</p></div></body></html>
