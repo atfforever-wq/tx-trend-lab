@@ -45,3 +45,11 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "提醒 $(date -u +%Y-%m-%dT%H:%MZ)"
           git pull --rebase && git push
+
+  ensure_lock:                  # 順便補鎖：今天過夜規則還沒鎖定才會執行
+    needs: alerts
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/overnight.yml
+    with:
+      mode: ensure
+    secrets: inherit

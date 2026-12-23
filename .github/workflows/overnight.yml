@@ -12,6 +12,12 @@ on:
         description: "lock 或 score"
         required: false
         default: "lock"
+  workflow_call:                # 供 alerts.yml、daily.yml 呼叫補鎖
+    inputs:
+      mode:
+        type: string
+        required: false
+        default: "ensure"       # ensure＝今天還沒鎖定才補，限台北平日 07:00～13:35
 
 permissions:
   contents: write
@@ -26,20 +32,40 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main             # 取最新台帳，避免排隊時用到舊版而重複鎖定
+      - name: 判斷是否需要執行
+        id: gate
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          RUN=true
+          if [ "$MODE" = "ensure" ]; then
+            D=$(TZ=Asia/Taipei date +%F); T=$(TZ=Asia/Taipei date +%H%M); W=$(TZ=Asia/Taipei date +%u)
+            if grep -q "\"trade_date\": \"$D\"" ledger/overnight.jsonl; then RUN=false; echo "今天已鎖定，不補";
+            elif [ "$W" -gt 5 ] || [ "$T" -lt 0700 ] || [ "$T" -gt 1335 ]; then RUN=false; echo "不在補鎖時段（台北平日 07:00～13:35）"; fi
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt
+      - if: steps.gate.outputs.run == 'true'
+        run: pip install -r requirements.txt
       - name: 執行
+        if: steps.gate.outputs.run == 'true'
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+          MODE: ${{ inputs.mode }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then M="${{ github.event.inputs.mode }}";
+          if [ "$MODE" = "ensure" ]; then M=lock;
+          elif [ -n "$MODE" ]; then M="$MODE";
           elif [ "${{ github.event.schedule }}" = "30 9 * * 1-5" ]; then M=score; else M=lock; fi
           if [ "$M" = "score" ]; then python scripts/intraday_sim.py || echo "盤中模擬失敗"; fi
           python scripts/overnight.py $M
           python scripts/dashboard.py || echo "儀表板產生失敗"
       - name: 存回
+        if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name  "tx-trend-lab-bot"
           git config user.email "actions@users.noreply.github.com"

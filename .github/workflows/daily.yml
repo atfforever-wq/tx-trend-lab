@@ -52,3 +52,11 @@ jobs:
           git commit -m "前瞻台帳 ${{ steps.m.outputs.mode }} $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
           git pull --rebase
           git push
+
+  ensure_lock:                  # 順便補鎖：今天過夜規則還沒鎖定才會執行
+    needs: daily
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/overnight.yml
+    with:
+      mode: ensure
+    secrets: inherit
