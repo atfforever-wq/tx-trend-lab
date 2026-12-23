@@ -2,7 +2,9 @@ name: 台指過夜順勢與市場體質
 
 on:
   schedule:
-    - cron: "20 4 * * 1-5"    # 台北 12:20 鎖定今晚部位（預留排程延遲）
+    - cron: "30 23 * * 0-4"   # 台北 07:30 鎖定今晚部位（依前一交易日收盤）
+    - cron: "0 1 * * 1-5"     # 台北 09:00 補鎖（已鎖定則不重複寫入）
+    - cron: "30 2 * * 1-5"    # 台北 10:30 補鎖
     - cron: "30 9 * * 1-5"    # 台北 17:30 計分
   workflow_dispatch:
     inputs:
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ledger
+  group: overnight
   cancel-in-progress: false
 
 jobs:
@@ -43,5 +45,12 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           for p in ledger docs/trend.html docs/monitor.json docs/dashboard.html; do if [ -e "$p" ]; then git add "$p"; fi; done
           git commit -m "過夜順勢 $(date -u +%Y-%m-%dT%H:%MZ)" || echo "沒有變更"
-          git pull --rebase
-          git push
+          git checkout -- .    # 還原未提交的 data/ 快取變更，否則 git pull --rebase 會以 exit 128 中止
+          for i in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            echo "第 $i 次推送失敗，稍後重試"
+            sleep $((i * 10))
+          done
+          echo "推送重試 3 次仍失敗"
+          exit 1
