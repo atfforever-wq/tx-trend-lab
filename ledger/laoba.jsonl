@@ -15,3 +15,4 @@
 {"date": "2026-12-18", "version": "LB1", "trend": "偏多", "gap": 829, "trades": [], "pts": 0, "ntd": 0}
 {"date": "2026-12-21", "version": "LB1", "trend": "偏多", "gap": 798, "trades": [{"in": "09:31", "out": "09:32", "side": "多", "entry": 39335.0, "exit": 39275.0, "pts": -68.0}], "pts": -68, "ntd": -680}
 {"date": "2026-12-22", "version": "LB1", "trend": "偏空", "gap": -261, "trades": [{"in": "10:19", "out": "10:24", "side": "空", "entry": 39531.0, "exit": 39452.0, "pts": 71.0}], "pts": 71, "ntd": 710}
+{"date": "2026-12-23", "version": "LB1", "trend": "偏多", "gap": 41, "trades": [{"in": "09:16", "out": "09:17", "side": "多", "entry": 38815.0, "exit": 38755.0, "pts": -68.0}], "pts": -68, "ntd": -680}
