@@ -1,0 +1,14 @@
+{
+ "chips_fut_inst.csv": "367d23361a282a19",
+ "chips_opt_inst.csv": "17e2e5b16623b066",
+ "ewt.csv": "9ade87c5ed5965a8",
+ "nasdaq.csv": "cf79ef9ab369bd2b",
+ "sox.csv": "341acb3e4de971bb",
+ "spx.csv": "b7900d4d08e1c26e",
+ "tsm.csv": "ee326884abaee5e3",
+ "twii.csv": "39340a812576231c",
+ "tx_day.csv": "39868b06c689f473",
+ "tx_night.csv": "1b147b3230699da1",
+ "txo_pcr.csv": "69e82df4e1a6cd9a",
+ "vix.csv": "01ea6cc95335b2bc"
+}

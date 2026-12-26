@@ -1,0 +1,179 @@
+{
+ "n_dates": 84,
+ "viterbi_vs_filter_agree": 0.9880952380952381,
+ "live_vs_exp_monthly_agree": 0.9761904761904762,
+ "live_vs_naive_full_agree": 0.8690476190476191,
+ "ambiguous_filter_p_0.3_0.7": 7,
+ "seed_stability": [
+  {
+   "date": "2020-01-02",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.741,
+    1.752
+   ]
+  },
+  {
+   "date": "2020-08-03",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.97,
+    1.983
+   ]
+  },
+  {
+   "date": "2021-03-02",
+   "high_by_seed": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "vol_hi_range": [
+    1.932,
+    1.942
+   ]
+  },
+  {
+   "date": "2021-10-01",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.977,
+    1.983
+   ]
+  },
+  {
+   "date": "2022-05-03",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.922,
+    1.933
+   ]
+  },
+  {
+   "date": "2022-12-01",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.815,
+    1.815
+   ]
+  },
+  {
+   "date": "2023-07-03",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.819,
+    1.819
+   ]
+  },
+  {
+   "date": "2024-02-01",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.822,
+    1.823
+   ]
+  },
+  {
+   "date": "2024-09-02",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    1.954,
+    1.954
+   ]
+  },
+  {
+   "date": "2025-04-01",
+   "high_by_seed": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "vol_hi_range": [
+    1.959,
+    1.96
+   ]
+  },
+  {
+   "date": "2025-11-03",
+   "high_by_seed": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "vol_hi_range": [
+    2.218,
+    2.222
+   ]
+  },
+  {
+   "date": "2026-06-01",
+   "high_by_seed": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "vol_hi_range": [
+    2.184,
+    2.189
+   ]
+  }
+ ],
+ "raw_label_flips_monthly": 38,
+ "n_monthly_fits": 179
+}

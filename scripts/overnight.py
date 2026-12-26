@@ -144,6 +144,8 @@ def hmm_high_vol(tx) -> dict | None:
         from hmmlearn.hmm import GaussianHMM
         r = (tx["close"].diff() / tx["raw_close"].shift()).dropna()
         r = r[tx["date"].iloc[r.index] >= "2010-01-01"].values.reshape(-1, 1)
+        if len(r) < 500:  # 稽核新增：樣本不足時不輸出狀態（原程式 2 筆資料也會給出判斷）
+            return {"error": f"樣本不足（{len(r)} 筆 < 500）"}
         hm = GaussianHMM(n_components=2, covariance_type="full", n_iter=200, random_state=0).fit(r)
         hi = int(np.argmax(hm.covars_.ravel()))
         st = hm.predict(r)
@@ -151,6 +153,44 @@ def hmm_high_vol(tx) -> dict | None:
         return {"high_vol": bool(st[-1] == hi), "state_daily_vol_pct": round(vol, 2)}
     except Exception as e:
         return {"error": str(e)[:120]}
+
+
+def hmm_filtered(tx) -> dict | None:
+    """稽核新增（ON-STRATEGY-AUDIT-01）：與 hmm_high_vol 同資料、同配適，但以正向演算法計算
+    P(S_t | X_1..X_t)（不使用 Viterbi 全序列解碼），並記錄可追溯的模型資訊。只記錄，不改變 ON2-D 判斷。"""
+    try:
+        import hashlib
+        import numpy as np
+        from hmmlearn.hmm import GaussianHMM
+        from scipy.stats import norm
+        r = (tx["close"].diff() / tx["raw_close"].shift()).dropna()
+        dates = tx["date"].iloc[r.index]
+        r = r[dates >= "2010-01-01"]
+        x = r.values
+        if len(x) < 500:
+            return {"error": f"樣本不足（{len(x)} 筆 < 500）"}
+        hm = GaussianHMM(n_components=2, covariance_type="full", n_iter=200, random_state=0).fit(x.reshape(-1, 1))
+        v = hm.covars_.ravel(); hi = int(np.argmax(v)); mu, sd = hm.means_.ravel(), np.sqrt(v)
+        a = hm.startprob_ * norm.pdf(x[0], mu, sd); a /= a.sum()
+        for xi in x[1:]:
+            a = (a @ hm.transmat_) * norm.pdf(xi, mu, sd); a /= a.sum()
+        params = {"means": mu.round(6).tolist(), "vols": sd.round(6).tolist(), "trans": hm.transmat_.round(6).tolist()}
+        return {"p_high": round(float(a[hi]), 4), "high_vol_filtered": bool(a[hi] > 0.5),
+                "train_start": str(tx["date"].iloc[r.index[0]]), "data_cutoff": str(tx["date"].iloc[-1]),
+                "n_obs": int(len(x)), "random_state": 0, "converged": bool(hm.monitor_.converged),
+                "params_hash": hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:16],
+                "model": "GaussianHMM(2,full) forward-filter v1"}
+    except Exception as e:
+        return {"error": str(e)[:120]}
+
+
+def us_freshness(m, prev_lock) -> dict:
+    """稽核新增：美股資料是否為「新的一個交易日」。美國假日時 yfinance 最後一列仍是前一次已用過的收盤，
+    原 factor_score 會重複採用同一個費半漲跌（歷史上 72 個交易日、8 次改變 ON2 決策）。只記錄，不改 ON2。"""
+    g = (m or {}).get("global", {})
+    cur = {k: (g.get(k) or {}).get("date") for k in ("費半", "VIX")}
+    prev = ((prev_lock or {}).get("on2") or {}).get("us_dates") or {}
+    return {"us_dates": cur, "sox_stale": bool(cur.get("費半") and cur.get("費半") == prev.get("費半"))}
 
 
 def lock(tx, m=None):
@@ -167,9 +207,17 @@ def lock(tx, m=None):
            "action": "做多1口微台" if st["up"] else "空手", **st,
            **({"on2": (lambda fs: {**fs, "action": "做多1口微台" if (fs["score"] >= 1 or (st["up"] and fs["score"] >= 0)) else "空手"})(factor_score(m))} if m else {}),
            "hmm": hmm_high_vol(tx),
+           "hmm_v2": hmm_filtered(tx),
            "locked_at": t.isoformat(timespec="seconds"),
            "status": "locked" if t.hour * 60 + t.minute < 13 * 60 + 40 else "late"}
+    if rec.get("on2"):
+        prev = rj(LOCKS)[-1] if rj(LOCKS) else None
+        rec["on2"].update(us_freshness(m, prev))
+    hm = rec.get("hmm") or {}
+    rec["on2d_action"] = ("做多1口微台" if (rec.get("on2") or {}).get("action") == "做多1口微台"
+                          and hm.get("high_vol") is False else "空手") if rec.get("on2") and "high_vol" in hm else None
     aj(LOCKS, rec)
+    chain_decision(rec, tx)
     print("鎖定", rec)
     return rec
 
@@ -181,6 +229,8 @@ def score(tx):
             continue
         on1 = f["action"] != "空手"
         on2 = (f.get("on2") or {}).get("action", "空手") != "空手"
+        hmf = f.get("hmm") or {}
+        on2d = on2 and hmf.get("high_vol") is False   # ON2-D：ON2 做多且非高波動（與 12:37 判讀口徑一致）
         day = tx[tx["date"] == f["trade_date"]]
         nxt = tx[tx["date"] > f["trade_date"]]
         if day.empty and not nxt.empty:
@@ -195,7 +245,60 @@ def score(tx):
         aj(SCORES, {"id": f["id"], "trade_date": f["trade_date"], "exit_date": d1["date"], "entry": entry,
                     "exit": round(exit_), "pnl_pts": round(pts) if on1 else 0, "pnl_ntd": round(pts * MULT) if on1 else 0,
                     "on2_pnl_ntd": (round(pts * MULT) if on2 else 0) if "on2" in f else None,
+                    "on2d_pnl_ntd": (round(pts * MULT) if on2d else 0) if ("on2" in f and "high_vol" in hmf) else None,
+                    "hold_days": (pd.Timestamp(d1["date"]) - pd.Timestamp(d0["date"])).days,
+                    "exit_roll": bool(d0.get("contract_date") != d1.get("contract_date")),
                     "note": "" if on1 else "空手", "counted": f["status"] == "locked"})
+        chain_result(f, entry, exit_, pts, f["status"] == "locked")
+
+
+def _params_hash() -> str:
+    import hashlib
+    src = (Path(__file__).read_text(encoding="utf-8"))
+    return hashlib.sha256(src.encode("utf-8")).hexdigest()[:16]
+
+
+def _data_version(tx) -> str:
+    import hashlib
+    tail = tx.tail(250)[["date", "open", "close", "raw_close"]].to_csv(index=False)
+    return hashlib.sha256(tail.encode("utf-8")).hexdigest()[:16]
+
+
+def chain_decision(rec, tx):
+    """稽核新增：寫入不可回寫雜湊鏈（ledger/forward_chain.jsonl）。失敗不影響原鎖定。"""
+    try:
+        from ttl import forward_ledger as fl
+        o2 = rec.get("on2") or {}
+        fl.append({"id": f"D-{rec['trade_date']}", "type": "decision", "trade_date": rec["trade_date"],
+                   "decided_at": rec["locked_at"], "status": rec["status"], "data_cutoff": rec["based_on"],
+                   "model_version": "ON1/ON2/ON2-D v2026-12-18", "params_hash": _params_hash(),
+                   "data_version": _data_version(tx),
+                   "signals": {"on1_up": rec["up"], "close": rec["close"], "ma20": rec["ma20"], "ma60": rec["ma60"],
+                               "ma200": rec["ma200"], "on2_score": o2.get("score"), "on2_items": o2.get("items"),
+                               "on2_missing": o2.get("missing"), "us_dates": o2.get("us_dates"),
+                               "sox_stale": o2.get("sox_stale"), "hmm": rec.get("hmm"), "hmm_v2": rec.get("hmm_v2")},
+                   "decision": {"on1": "做多" if rec["action"] != "空手" else "空手",
+                                "on2": ("做多" if o2.get("action", "空手") != "空手" else "空手") if o2 else None,
+                                "on2d": ("做多" if rec.get("on2d_action") == "做多1口微台" else "空手") if rec.get("on2d_action") else None},
+                   "planned": {"entry": "當日 13:45 日盤收盤價（模擬）", "exit": "下一交易日 08:45 開盤價（模擬）",
+                               "cost_pts_basic": round(2 * 0.00002 * rec["close"] + 3 + 2, 2)}})
+    except Exception as e:  # noqa: BLE001
+        print("forward_chain 寫入失敗：", e)
+
+
+def chain_result(f, entry, exit_, pts_after8, counted):
+    try:
+        from ttl import forward_ledger as fl
+        did = f"D-{f['trade_date']}"
+        if not any(r.get("id") == did for r in fl.read()):
+            return
+        gross = pts_after8 + COST_PTS
+        basic = gross - (2 * 0.00002 * entry + 3 + 2)
+        fl.append({"id": f"R-{f['trade_date']}", "type": "result", "result_of": did,
+                   "result": {"entry": entry, "exit": round(exit_), "gross_pts": round(gross, 1),
+                              "ret_net_basic": basic / entry, "counted": bool(counted)}})
+    except Exception as e:  # noqa: BLE001
+        print("forward_chain 結果寫入失敗：", e)
 
 
 def page(tx, m):
@@ -248,7 +351,7 @@ def page(tx, m):
 <div class="s">依據 {e(st['based_on'])} 收盤</div>
 {on2html}</div>
 <div class="card"><b>前瞻實績（1 口微台，已扣 {COST_PTS} 點成本）</b>：{len(trades)} 筆，勝 {wins} 筆，累計 {tot:+,} 元｜ON2 影子：{len(t2)} 筆，累計 {tot2:+,} 元
-<div class="s">歷史回測（每晚平均，占合約價值）：2010–19 +0.008%｜2020–23 +0.076%｜2024–26 +0.073%；最差一晚 −6.4%。</div></div>
+<div class="s">歷史回測（每晚平均，占合約價值）：2010–19 +0.008%｜2020–23 +0.076%｜2024–26 +0.073%；最差一晚指數 −10.06%（2025-04-02 持有到 04-07，跨連假），1 口微台對 5 萬元帳戶約 −77%。</div></div>
 {lbhtml}
 <div class="card"><b>期貨三大法人淨未平倉（口）</b><table><tr><th>身分</th><th>淨部位</th><th>5 日變化</th><th>日期</th></tr>{oi_rows or '<tr><td colspan=4>暫無</td></tr>'}</table></div>
 <div class="card"><b>現貨三大法人買賣超（億元）</b><table><tr><th>日期</th>{cf_head}</tr>{cf_rows or '<tr><td>暫無</td></tr>'}</table></div>
