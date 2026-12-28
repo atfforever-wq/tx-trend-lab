@@ -22,7 +22,7 @@ import requests  # noqa: E402
 
 TPE = timezone(timedelta(hours=8))
 LOG = ROOT / "ledger" / "alerts.jsonl"
-PAGE = "https://atfforever-wq.github.io/tx-trend-lab/trend.html"
+PAGE = "https://atfforever-wq.github.io/tx-trend-lab/"
 
 # 門檻（第一版，依經驗設定；會依前瞻紀錄調整並記錄版本）
 TX_LEVELS = (1.5, 3.0)        # 台指期相對昨收 ±%

@@ -5,11 +5,10 @@
   不符合 → 空手。不做空。
   python scripts/overnight.py lock    台北 12:50：鎖定今晚部位，追加 ledger/overnight.jsonl
   python scripts/overnight.py score   台北 17:20：計分（進場＝當天日盤收盤，出場＝下一交易日開盤），追加 ledger/overnight_scores.jsonl
-兩種模式都會更新 docs/monitor.json 與 docs/trend.html。
+兩種模式都會更新 docs/monitor.json（首頁開啟時會讀取）。
 """
 from __future__ import annotations
 
-import html
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -26,7 +25,6 @@ from ttl import data  # noqa: E402
 TPE = timezone(timedelta(hours=8))
 LOCKS = ROOT / "ledger" / "overnight.jsonl"
 SCORES = ROOT / "ledger" / "overnight_scores.jsonl"
-PAGE = ROOT / "docs" / "trend.html"
 MON = ROOT / "docs" / "monitor.json"
 COST_PTS = 8          # 微台來回約 8 點（手續費＋稅＋滑價），以實際期貨商費率為準
 MULT = 10             # 微台每點 10 元
@@ -108,6 +106,8 @@ def monitor(tx: pd.DataFrame) -> dict:
     except Exception as e:
         m["global_error"] = str(e)[:200]
     MON.parent.mkdir(exist_ok=True)
+    import webpage
+    m = webpage.clean(m)          # NaN 改成 None，網頁才能解析
     MON.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
     return m
 
@@ -305,64 +305,10 @@ def chain_result(f, entry, exit_, pts_after8, counted):
 
 
 def page(tx, m):
-    e = lambda x: html.escape(str(x))  # noqa: E731
-    st = m["trend"]
-    locks = rj(LOCKS)
-    sc = {r["id"]: r for r in rj(SCORES)}
-    cur = locks[-1] if locks else None
-    trades = [sc[r["id"]] for r in locks if r["id"] in sc and r["action"] != "空手" and sc[r["id"]].get("counted", True)]
-    t2 = [sc[r["id"]] for r in locks if r["id"] in sc and (r.get("on2") or {}).get("action", "空手") != "空手" and sc[r["id"]].get("counted", True)]
-    tot2 = sum(t.get("on2_pnl_ntd") or 0 for t in t2)
-    tot = sum(t["pnl_ntd"] for t in trades)
-    wins = sum(1 for t in trades if t["pnl_ntd"] > 0)
-    color = "#c0392b" if st["up"] else "#555"
-    today_rec = cur if cur and cur["trade_date"] == now().strftime("%Y-%m-%d") else None
-    if today_rec and today_rec.get("on2"):
-        act = "主判斷 ON2：" + today_rec["on2"]["action"] + "｜ON1：" + today_rec["action"]
-    elif today_rec:
-        act = "ON1：" + today_rec["action"]
-    else:
-        act = "下一交易日 12:20 判斷（ON1 趨勢目前：" + ("多頭" if st["up"] else "非多頭") + "）"
-    oi = m.get("futures_oi", {})
-    oi_rows = "".join(f"<tr><td>{e(k)}</td><td>{e(v['net_oi'])}</td><td>{e(v['chg5'])}</td><td>{e(v['date'])}</td></tr>" for k, v in oi.items())
-    cf = m.get("cash_flows_億", [])
-    cf_rows = "".join(f"<tr><td>{e(r['date'])}</td>" + "".join(f"<td>{e(v)}</td>" for k, v in r.items() if k != 'date') + "</tr>" for r in cf)
-    cf_head = "".join(f"<th>{e(k)}</th>" for k in (cf[0].keys() if cf else []) if k != "date")
-    gl = m.get("global", {})
-    gl_rows = "".join(f"<tr><td>{e(k)}</td><td>{e(v['close'])}</td><td>{e(v['chg1_pct'])}%</td><td>{e(v['chg20_pct'])}%</td><td>{e(v['date'])}</td></tr>" for k, v in gl.items())
-    o2 = (cur or {}).get("on2")
-    on2html = (f"<hr><div class='s'>ON2 綜合判斷（籌碼＋國際，影子紀錄，待前瞻驗證）</div><div style='font-size:22px;font-weight:700'>{e(o2['action'])}｜分數 {e(o2.get('score','—'))}</div>"
-               f"<div class='s'>{e('；'.join(o2.get('items',[])))}{'｜缺資料：' + e('、'.join(o2['missing'])) if o2.get('missing') else ''}</div>") if o2 else ""
-    hm = (cur or {}).get("hmm") or {}
-    if o2 and "high_vol" in hm:
-        d_act = o2["action"] if not hm["high_vol"] else "空手"
-        on2html += f"<div class='s'>ON2-D 防守版（高波動狀態一律空手）：<b>{e(d_act)}</b>｜目前{'高' if hm['high_vol'] else '低'}波動狀態（日波動約 {e(hm['state_daily_vol_pct'])}%）</div>"
-    lb = rj(ROOT / "ledger" / "laoba_v2.jsonl")
-    lb_live = [r for r in lb if r["date"] >= "2026-12-21"]
-    lbrows = "".join(f"<tr><td>{e(r['date'])}</td><td>{e(r['trend'])}</td><td>{len(r['trades'])}</td><td>{r['ntd']:+,}</td></tr>" for r in reversed(lb[-10:]))
-    lbhtml = (f"<div class='card'><b>LB1 老巴式盤中（影子模擬，1 口微台，扣 8 點）</b>：前瞻 {len(lb_live)} 天，累計 {sum(r['ntd'] for r in lb_live):+,} 元"
-              f"｜含 12/18 前回補共 {len(lb)} 天，累計 {sum(r['ntd'] for r in lb):+,} 元"
-              f"<table><tr><th>日期</th><th>方向</th><th>筆數</th><th>損益（元）</th></tr>{lbrows}</table></div>") if lb else ""
-    hist = "".join(f"<tr><td>{e(r['trade_date'])}</td><td>{e(r['action'])}</td><td>{e(sc.get(r['id'], {}).get('pnl_ntd', '待計'))}</td></tr>" for r in reversed(locks[-30:]))
-    out = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>台指 過夜順勢與市場體質</title><style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;background:#fafafa;color:#222}}
-.hero{{border:3px solid {color};border-radius:12px;padding:14px;background:#fff;margin-bottom:12px;line-height:1.7}} .big{{font-size:34px;font-weight:700;color:{color}}}
-.card{{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}} table{{width:100%;border-collapse:collapse;font-size:13px}} td,th{{border-bottom:1px solid #eee;padding:5px;text-align:center}} .s{{font-size:13px;color:#777}}</style></head><body>
-<h1 style="font-size:21px">台指 過夜順勢（ON1）與市場體質</h1><div class="s"><a href="dashboard.html">→ 完整投資儀表板（圖表、法人部位、策略績效）</a></div>
-<div class="hero"><div class="s">今晚部位（12:50 鎖定；13:40～13:45 進場，隔天 08:45 開盤出場）</div><div class="big">{e(act)}</div>
-<div>趨勢：{'多頭（收盤 > 200 日線 且 20 日線 > 60 日線）' if st['up'] else '非多頭 → 空手'}｜台指期 {e(st['close'])}｜200 日線 {e(st['ma200'])}（{e(st['vs_ma200_pct'])}%）｜20／60 日線 {e(st['ma20'])}／{e(st['ma60'])}｜距高點 {e(st['from_peak_pct'])}%</div>
-<div class="s">依據 {e(st['based_on'])} 收盤</div>
-{on2html}</div>
-<div class="card"><b>前瞻實績（1 口微台，已扣 {COST_PTS} 點成本）</b>：{len(trades)} 筆，勝 {wins} 筆，累計 {tot:+,} 元｜ON2 影子：{len(t2)} 筆，累計 {tot2:+,} 元
-<div class="s">歷史回測（每晚平均，占合約價值）：2010–19 +0.008%｜2020–23 +0.076%｜2024–26 +0.073%；最差一晚指數 −10.06%（2025-04-02 持有到 04-07，跨連假），1 口微台對 5 萬元帳戶約 −77%。</div></div>
-{lbhtml}
-<div class="card"><b>期貨三大法人淨未平倉（口）</b><table><tr><th>身分</th><th>淨部位</th><th>5 日變化</th><th>日期</th></tr>{oi_rows or '<tr><td colspan=4>暫無</td></tr>'}</table></div>
-<div class="card"><b>現貨三大法人買賣超（億元）</b><table><tr><th>日期</th>{cf_head}</tr>{cf_rows or '<tr><td>暫無</td></tr>'}</table></div>
-<div class="card"><b>國際指標</b><table><tr><th>項目</th><th>收盤</th><th>1 日</th><th>20 日</th><th>日期</th></tr>{gl_rows or '<tr><td colspan=5>暫無</td></tr>'}</table></div>
-<div class="card"><b>最近 30 天</b><table><tr><th>日期</th><th>部位</th><th>損益（元）</th></tr>{hist or '<tr><td colspan=3>尚無</td></tr>'}</table></div>
-<div class="card s">籌碼與國際指標目前只作觀測與紀錄；要經前瞻資料證明有效，才會納入規則。個人研究紀錄，不是投資建議。更新：{e(now().strftime('%Y-%m-%d %H:%M'))}</div>
-</body></html>"""
-    PAGE.write_text(out, encoding="utf-8")
+    """更新網頁用資料（docs/monitor.json 的 site 欄位）；舊網址轉到首頁。"""
+    import webpage
+    webpage.write_monitor_site(m, MON)
+    webpage.write_redirect("trend.html", MON.parent)
 
 
 def main():

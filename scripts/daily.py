@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import html
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -14,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 import pandas as pd  # noqa: E402
 
@@ -206,84 +206,8 @@ def score(tx: pd.DataFrame) -> int:
 
 
 def build_site(tx: pd.DataFrame) -> None:
-    fc = read_jsonl(FORECASTS)
-    sc = {r["id"]: r for r in read_jsonl(SCORES)}
-    esc = lambda x: html.escape(str(x))  # noqa: E731
-    v13 = PARAMS["v13"]["version"]
-
-    def stats(ver):
-        rs = [sc[f["id"]] for f in fc if f["version"] == ver and f["id"] in sc and sc[f["id"]]["counted"]]
-        js = [r for r in rs if r["hit"] is not None]
-        h = sum(1 for r in js if r["hit"])
-        strong = [r for r in js if r.get("confidence") in ("強", "很強")]
-        hs = sum(1 for r in strong if r["hit"])
-        txt = f"{h}/{len(js)}（{h / len(js):.1%}）" if js else "尚無樣本"
-        txt2 = f"{hs}/{len(strong)}（{hs / len(strong):.1%}）" if strong else "尚無樣本"
-        return txt, txt2, len(js)
-
-    def card(f, title, detail):
-        color = "#c0392b" if f["call"] == "偏漲" else ("#1e8449" if f["call"] == "偏跌" else "#555")
-        conf = f.get("confidence", "")
-        hist = {"v1.3": {"弱": "約 50%", "中": "55%～61%", "強": "68%～75%", "很強": "83%～86%"},
-                "v1.2": {"弱": "49%～53%", "中": "55%～60%", "強": "65%～74%", "很強": "75%～79%"}}.get(f["version"], {})
-        advice = {"弱": "接近擲硬幣，不建議參考", "中": "參考價值有限", "強": "可參考", "很強": "可信度最高"}.get(conf, "")
-        note = f"{advice}（此級歷史命中 {hist.get(conf, '—')}）"
-        return (f"<div class='hero' style='border-color:{color}'><div class='lbl'>{esc(title)}</div>"
-                f"<div class='call' style='color:{color}'>{esc(f['call'])} <span class='conf'>可信度：{esc(conf)}</span></div>"
-                f"<div class='small'>{esc(note)}</div><div>{detail}</div>"
-                f"<div class='small'>以 {esc(f['based_on'])} 收盤 {esc(round(f['prior_close']))} 為基準｜鎖定於 {esc(f['locked_at'])}"
-                f"｜{'已鎖定' if f['status'] == 'locked' else '開盤後才鎖定，不計分'}</div></div>")
-
-    pend = {f["version"]: f for f in fc if f["id"] not in sc}
-    heroes = []
-    if v13 in pend:
-        f = pend[v13]
-        heroes.append(card(f, "主判斷（v1.3 夜盤）：今天收盤 vs 昨天收盤",
-                           f"夜盤收盤 <b>{esc(round(f['night_close']))}</b>（{esc(f['night_move_pct'])}%）｜預估開盤約 {esc(f['expected_open'])}"))
-    if VERSION in pend:
-        f = pend[VERSION]
-        heroes.append(card(f, "對照判斷（v1.2 費半）" if heroes else "判斷（v1.2 費半；夜盤資料暫缺）",
-                           f"費半 {esc(f['sox_date'])}：{esc(f['sox_ret_pct'])}%｜預估開盤 {esc(f['expected_open'])}｜80% 區間 {esc(f['range80'][0])}～{esc(f['range80'][1])}"))
-    if not heroes:
-        heroes.append("<div class='hero'><div class='lbl'>下一交易日方向</div><div class='call'>等待中</div>"
-                      "<div>每個交易日早上 06:50～07:40 自動產生（夜盤收盤、費半收盤之後）</div></div>")
-
-    s13, s13s, n13 = stats(v13)
-    s12, s12s, n12 = stats(VERSION)
-    rows = []
-    for f in reversed(fc[-40:]):
-        r = sc.get(f["id"])
-        res = "—" if not r else ("✅" if r["hit"] else ("❌" if r["hit"] is False else "平"))
-        sig = f"夜盤 {f['night_move_pct']}%" if f["version"] == v13 else f"費半 {f['sox_ret_pct']}%"
-        rows.append(f"<tr><td>{esc(r['target_date'] if r else '待開盤')}</td><td>{esc(f['version'])}</td><td>{esc(sig)}</td>"
-                    f"<td>{esc(f['call'])}</td><td>{esc(f.get('confidence', ''))}</td><td>{esc(r['actual'] if r else '')}</td>"
-                    f"<td>{esc(r['move_pts'] if r else '')}</td><td>{res}</td></tr>")
-    hold = PARAMS["holdout"]
-    rs = PARAMS["v13"]["research"]
-    page = f"""<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>台指期 開盤前方向判斷</title>
-<style>body{{font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;max-width:760px;margin:0 auto;padding:16px;color:#222;background:#fafafa}}
-.hero{{border:3px solid #888;border-radius:12px;padding:14px 16px;background:#fff;margin-bottom:14px;line-height:1.7}}
-.call{{font-size:40px;font-weight:700}} .conf{{font-size:18px;color:#444;font-weight:600}} .lbl{{color:#666}} .small{{font-size:13px;color:#777}}
-table{{width:100%;border-collapse:collapse;background:#fff;font-size:13px}} th,td{{border-bottom:1px solid #eee;padding:5px;text-align:center}}
-.card{{background:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px}} h2{{font-size:18px}}</style></head><body>
-<h1 style="font-size:21px">台指期 開盤前方向判斷</h1>
-{''.join(heroes)}
-<div class="card"><h2>驗證成績</h2>
-<table><tr><th>版本</th><th>依據</th><th>歷史（開發／驗證／保留）</th><th>前瞻全部</th><th>前瞻「強、很強」</th></tr>
-<tr><td>v1.3</td><td>夜盤收盤</td><td>{esc(rs['dev'])}／{esc(rs['val'])}／{esc(rs['hold'])}</td><td>{s13}</td><td>{s13s}</td></tr>
-<tr><td>v1.2</td><td>費半</td><td>61.2%／65.3%／{esc(hold['hit_rate'])}</td><td>{s12}</td><td>{s12s}</td></tr></table>
-<div class="small">可信度分級（歷史）：v1.3 夜盤變動 ≥0.40% 為「很強」，三段命中 83%～86%；&lt;0.11% 為「弱」，約 50%。
-v1.2 費半 ≥2% 為「很強」，命中 75%～79%。前瞻滿 60 個交易日才判定是否「有效」（目前 v1.3 {n13}、v1.2 {n12} 天）。</div></div>
-<div class="card"><h2>最近紀錄</h2><table><tr><th>交易日</th><th>版本</th><th>訊號</th><th>判斷</th><th>可信度</th><th>實際</th><th>漲跌點</th><th>對錯</th></tr>
-{''.join(rows) or '<tr><td colspan=8>尚無紀錄</td></tr>'}</table></div>
-<div class="card small">
-<p>判斷內容：當天日盤收盤相對前一日收盤的方向。v1.3 依台指期夜盤收盤（期交所每筆成交檔），v1.2 依前一晚費城半導體指數。資料：期交所、FinMind、Yahoo Finance；最新日盤資料 {esc(tx.iloc[-1]['date'])}。</p>
-<p>限制：這兩個判斷的優勢都在開盤前就已反映（夜盤、跳空），開盤後才進場不保證獲利（SPEC 第 8.2、10 節）。這是個人研究紀錄，不是投資建議。</p>
-<p>頁面更新：{esc(now_tpe().strftime('%Y-%m-%d %H:%M'))}（台北時間）</p></div></body></html>"""
-    out = SITE
-    out.parent.mkdir(exist_ok=True)
-    out.write_text(page, encoding="utf-8")
+    import webpage
+    webpage.write_index(read_jsonl(FORECASTS), read_jsonl(SCORES), SITE)
 
 
 def main():
