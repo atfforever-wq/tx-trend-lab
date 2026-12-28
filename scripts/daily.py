@@ -47,8 +47,10 @@ def append_jsonl(p: Path, rec: dict) -> None:
 
 def load_market():
     tx = indicators.add_indicators(data.load(refresh=True))
-    sox = yahoo.fetch_daily("^SOX", "1y")
+    sox = yahoo.fetch_checked("^SOX", "1y")
     sox["sret"] = sox["close"].pct_change()
+    if not yahoo.last_step_ok(sox):          # 前一個美股交易日缺列時，漲跌幅會跨兩天，不可採用
+        sox["sret"] = float("nan")          # 本次不鎖定，留給下一次排程重試
     return tx, sox
 
 
@@ -94,7 +96,7 @@ def night_close_from_tick(after_date: str) -> dict | None:
     front = d.groupby("expiry")["qty"].sum().idxmax()
     d = d[d["expiry"] == front].copy()
     d["ts"] = pd.to_datetime(d["date"] + d["time"].str.zfill(6), format="%Y%m%d%H%M%S", errors="coerce")
-    d = d.dropna(subset=["ts"]).sort_values("ts")
+    d = d.dropna(subset=["ts"]).sort_values("ts", kind="stable")
     return {"target_date": target, "expiry": str(front).strip(), "night_close": float(d["price"].iloc[-1]),
             "last_tick": str(d["ts"].iloc[-1]), "ticks": int(len(d))}
 

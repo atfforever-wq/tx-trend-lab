@@ -97,10 +97,12 @@ def monitor(tx: pd.DataFrame) -> dict:
         g = {}
         for sym, name in (("^SOX", "費半"), ("^IXIC", "那斯達克"), ("^VIX", "VIX"), ("TWD=X", "美元兌台幣"),
                           ("^TNX", "美債10年"), ("TSM", "台積電ADR")):
-            s = yahoo.fetch_daily(sym, "3mo")
+            us = sym != "TWD=X"
+            s = yahoo.fetch_checked(sym, "3mo") if us else yahoo.fetch_daily(sym, "3mo")
             cl = s["close"]
+            ok = yahoo.last_step_ok(s) if us else True   # 前一交易日缺列時不輸出 1 日漲跌，避免跨兩天
             g[name] = {"date": s["date"].iloc[-1], "close": round(float(cl.iloc[-1]), 2),
-                       "chg1_pct": round(100 * float(cl.iloc[-1] / cl.iloc[-2] - 1), 2),
+                       "chg1_pct": round(100 * float(cl.iloc[-1] / cl.iloc[-2] - 1), 2) if ok else None,
                        "chg20_pct": round(100 * float(cl.iloc[-1] / cl.iloc[-21] - 1), 2) if len(cl) > 21 else None}
         m["global"] = g
     except Exception as e:
@@ -131,7 +133,7 @@ def factor_score(m: dict) -> dict:
         sc += 1; items.append(f"昨晚費半 {sox}% 大跌 +1")
     if sox is not None and sox > 2:
         sc -= 1; items.append(f"昨晚費半 {sox}% 大漲 −1（歷史上大漲後隔夜反而偏弱）")
-    missing = [k for k, v in (("外資", fi5), ("投信", it5), ("VIX", vix), ("費半", sox)) if v is None]
+    missing = [k for k, v in (("外資", fi5), ("投信", it5), ("VIX", vix), ("費半", sox)) if v is None or v != v]   # v != v：NaN 也算缺資料
     return {"score": sc, "items": items or ["無加減分項目"], "missing": missing}
 
 
@@ -211,7 +213,8 @@ def lock(tx, m=None):
            "locked_at": t.isoformat(timespec="seconds"),
            "status": "locked" if t.hour * 60 + t.minute < 13 * 60 + 40 else "late"}
     if rec.get("on2"):
-        prev = rj(LOCKS)[-1] if rj(LOCKS) else None
+        traded = set(tx["date"])
+        prev = next((r for r in reversed(rj(LOCKS)) if r["trade_date"] in traded), None)   # 略過台股休市日的自動鎖定，避免誤標舊資料
         rec["on2"].update(us_freshness(m, prev))
     hm = rec.get("hmm") or {}
     rec["on2d_action"] = ("做多1口微台" if (rec.get("on2") or {}).get("action") == "做多1口微台"
@@ -334,7 +337,7 @@ def page(tx, m):
     if o2 and "high_vol" in hm:
         d_act = o2["action"] if not hm["high_vol"] else "空手"
         on2html += f"<div class='s'>ON2-D 防守版（高波動狀態一律空手）：<b>{e(d_act)}</b>｜目前{'高' if hm['high_vol'] else '低'}波動狀態（日波動約 {e(hm['state_daily_vol_pct'])}%）</div>"
-    lb = rj(ROOT / "ledger" / "laoba.jsonl")
+    lb = rj(ROOT / "ledger" / "laoba_v2.jsonl")
     lb_live = [r for r in lb if r["date"] >= "2026-12-21"]
     lbrows = "".join(f"<tr><td>{e(r['date'])}</td><td>{e(r['trend'])}</td><td>{len(r['trades'])}</td><td>{r['ntd']:+,}</td></tr>" for r in reversed(lb[-10:]))
     lbhtml = (f"<div class='card'><b>LB1 老巴式盤中（影子模擬，1 口微台，扣 8 點）</b>：前瞻 {len(lb_live)} 天，累計 {sum(r['ntd'] for r in lb_live):+,} 元"

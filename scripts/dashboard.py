@@ -118,7 +118,7 @@ def research_curves() -> dict:
 def ledger_rows() -> list:
     locks = rj(ROOT / "ledger" / "overnight.jsonl")
     sc = {r["id"]: r for r in rj(ROOT / "ledger" / "overnight_scores.jsonl")}
-    lb = {r["date"]: r for r in rj(ROOT / "ledger" / "laoba.jsonl")}
+    lb = {r["date"]: r for r in rj(ROOT / "ledger" / "laoba_v2.jsonl")}
     rows = []
     for r in locks[-40:]:
         s = sc.get(r["id"], {})
@@ -156,7 +156,7 @@ def main():
         "global": global_series(),
         "research": research_curves(),
         "ledger": ledger_rows(),
-        "laoba": rj(ROOT / "ledger" / "laoba.jsonl")[-30:],
+        "laoba": rj(ROOT / "ledger" / "laoba_v2.jsonl")[-30:],
         "alerts": rj(ROOT / "ledger" / "alerts.jsonl")[-20:],
         "monitor": mon,
         "current": cur,

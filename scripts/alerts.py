@@ -96,6 +96,14 @@ def yf_change(sym: str) -> dict | None:
     i = t.history(period="1d", interval="5m")
     if len(h) < 2 or i.empty:
         return None
+    if sym in ("^SOX", "^VIX"):   # 前一個美股交易日缺列時，前收是舊的，寧可不提醒
+        from ttl.sources import yahoo
+        ds = [x.strftime("%Y-%m-%d") for x in h.index]
+        same = h.index[-1].date() == i.index[-1].date()
+        a, b = (ds[-2], ds[-1]) if same else (ds[-1], i.index[-1].strftime("%Y-%m-%d"))
+        if yahoo.missing_sessions(a, b):
+            print(sym, "前收缺列，略過", a, b)
+            return None
     prev = float(h["Close"].iloc[-2]) if h.index[-1].date() == i.index[-1].date() else float(h["Close"].iloc[-1])
     last = float(i["Close"].iloc[-1])
     first30 = i["Close"].iloc[-7] if len(i) >= 7 else i["Close"].iloc[0]

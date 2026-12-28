@@ -86,7 +86,7 @@ def to_1min(ticks: pd.DataFrame, product: str = "TX") -> pd.DataFrame:
     d["ts"] = pd.to_datetime(d["date"] + t, format="%Y%m%d%H%M%S", errors="coerce")
     d = d.dropna(subset=["ts"])
     d["minute"] = d["ts"].dt.floor("min")
-    g = d.sort_values("ts").groupby("minute")
+    g = d.sort_values("ts", kind="stable").groupby("minute")   # 同一秒多筆成交須保留原始順序，否則開盤／收盤價會錯
     bars = pd.DataFrame({
         "open": g["price"].first(), "high": g["price"].max(),
         "low": g["price"].min(), "close": g["price"].last(),

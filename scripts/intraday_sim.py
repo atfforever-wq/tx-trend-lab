@@ -5,7 +5,7 @@
 - 09:15 後，價格回到當日 VWAP ±10 點並收回 VWAP 順勢一側 → 進場 1 口微台。
 - 停損 60 點；浮盈 60 點移保本；浮盈 80 點後改移動停利（距最佳價 40 點）。
 - 同一 50 點區間不重進；一天最多 3 筆；13:40 前全部平倉；每筆扣 8 點成本。
-輸出 ledger/laoba.jsonl（每天一筆）。
+輸出 ledger/laoba_v2.jsonl（每天一筆）。
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "data" / "tx_1min"
-OUT = ROOT / "ledger" / "laoba.jsonl"
+SRC = ROOT / "data" / "tx_1min_v2"
+OUT = ROOT / "ledger" / "laoba_v2.jsonl"   # 規則不變，只改用修正後的 1 分 K；舊台帳 laoba.jsonl 保留
 COST, STOP, BE, TGT, TRAIL, MULT = 8, 60, 60, 80, 40, 10
 
 

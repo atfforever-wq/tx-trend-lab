@@ -1,4 +1,4 @@
-"""每日下載期交所前 30 交易日每筆成交，聚合台指期近月 1 分 K，存成 data/tx_1min/<日期>.csv（已存在則略過）。"""
+"""每日下載期交所前 30 交易日每筆成交，聚合台指期近月 1 分 K，存成 data/tx_1min_v2/<日期>.csv（已存在則略過）。"""
 from __future__ import annotations
 
 import sys
@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ttl.sources import taifex_tick  # noqa: E402
 
-OUT = ROOT / "data" / "tx_1min"
+OUT = ROOT / "data" / "tx_1min_v2"   # v2：修正同秒成交順序；舊資料夾 tx_1min 保留供對照
 
 
 def main(max_files: int = 30):
