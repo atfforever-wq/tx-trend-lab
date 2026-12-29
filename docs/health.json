@@ -1,0 +1,90 @@
+{
+ "updated": "2026-12-29T11:40:14+08:00",
+ "trading_day": true,
+ "items": [
+  {
+   "id": "direction",
+   "name": "方向判斷",
+   "state": "缺漏",
+   "detail": "已過 08:45 仍沒有紀錄，只影響參考資訊",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "lock",
+   "name": "過夜規則鎖定",
+   "state": "正常",
+   "detail": "12/29 11:14 鎖定",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "score",
+   "name": "過夜計分",
+   "state": "正常",
+   "detail": "沒有逾期未計分",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "tx",
+   "name": "台指期日線",
+   "state": "正常",
+   "detail": "最新 2026-12-28，應有 2026-12-28",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "ticks",
+   "name": "期交所逐筆成交",
+   "state": "正常",
+   "detail": "最新 2026-12-29，應有 2026-12-28",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "run-direction",
+   "name": "方向判斷排程",
+   "state": "正常",
+   "detail": "12/29 11:34 執行",
+   "next": "看 GitHub Actions 的錯誤訊息",
+   "affects": false
+  },
+  {
+   "id": "run-overnight",
+   "name": "過夜規則排程",
+   "state": "正常",
+   "detail": "12/29 11:38 執行",
+   "next": "看 GitHub Actions 的錯誤訊息",
+   "affects": false
+  },
+  {
+   "id": "run-ticks",
+   "name": "逐筆成交下載",
+   "state": "正常",
+   "detail": "12/29 11:35 執行",
+   "next": "看 GitHub Actions 的錯誤訊息",
+   "affects": false
+  },
+  {
+   "id": "run-lb1",
+   "name": "LB1 模擬",
+   "state": "正常",
+   "detail": "12/29 11:38 執行",
+   "next": "看 GitHub Actions 的錯誤訊息",
+   "affects": false
+  }
+ ],
+ "notify": {
+  "pending": 0,
+  "last": {
+   "time": "2026-12-29T11:40:11+08:00",
+   "key": "tx-日盤-大漲-1.5-2026-12-29",
+   "server_ok": true,
+   "http": 200,
+   "id": "KegotuyKgswH",
+   "error": null,
+   "phone": "無法確認"
+  }
+ }
+}
