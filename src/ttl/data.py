@@ -70,7 +70,13 @@ def load(refresh: bool = True, start: str = "2005-01-01") -> pd.DataFrame:
 
         from ttl.sources import finmind
         raw = finmind.fetch_futures_daily("TX", start, date.today().isoformat())
+        if raw.empty:
+            raise RuntimeError("FinMind 台指期日線回傳空資料，保留原有快取")
         df = build_adjusted(raw)
+        if CACHE.exists():       # 殘缺的下載不可覆蓋完整快取
+            old = pd.read_csv(CACHE, usecols=["date"])["date"]
+            if len(df) < len(old) - 3 or str(df["date"].iloc[-1]) < str(old.iloc[-1]):
+                raise RuntimeError(f"FinMind 台指期日線不完整（{len(df)} 列、最新 {df['date'].iloc[-1]}；快取 {len(old)} 列、最新 {old.iloc[-1]}），保留原有快取")
         CACHE.parent.mkdir(exist_ok=True)
         df.to_csv(CACHE, index=False)
         return df

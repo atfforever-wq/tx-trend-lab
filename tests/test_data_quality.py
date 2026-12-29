@@ -97,5 +97,6 @@ def test_holiday_lock_not_counted_as_used(monkeypatch, tmp_path):
     monkeypatch.setattr(ov, "now", lambda: datetime(2027, 1, 4, 7, 30, tzinfo=ov.TPE))
     d = pd.bdate_range(end="2026-12-31", periods=250).strftime("%Y-%m-%d")
     tx = pd.DataFrame({"date": d, "close": 100.0, "raw_close": 100.0})
-    m = {"futures_oi": {}, "global": {"費半": {"date": "2026-12-31", "chg1_pct": -3.0}, "VIX": {"date": "2026-12-31", "close": 15}}}
+    m = {"futures_oi": {}, "global": {"費半": {"date": "2026-12-31", "chg1_pct": -3.0}, "VIX": {"date": "2026-12-31", "close": 15}},
+         "quality": {"ok": True, "level": "正常", "issues": [], "second": {}, "latest": {}}}
     assert ov.lock(tx, m)["on2"]["sox_stale"] is False

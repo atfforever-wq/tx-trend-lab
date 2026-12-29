@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -19,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import requests  # noqa: E402
+
+from ttl import market_calendar as cal, runlog  # noqa: E402
 
 TPE = timezone(timedelta(hours=8))
 LOG = ROOT / "ledger" / "alerts.jsonl"
@@ -31,6 +34,10 @@ US_FUT_LEVELS = (1.5, 3.0)    # 美股期貨（那斯達克、標普）
 SOX_LEVEL = 3.0
 VIX_JUMP = 15.0
 TWD_LEVEL = 0.5
+MAX_AGE_TX = 20               # 台指期報價超過 20 分鐘視為過期
+MAX_AGE_YF = 45               # Yahoo 盤中資料超過 45 分鐘視為過期（本身約延遲 10～15 分鐘）
+HEARTBEAT_MIN = 30            # 沒有事件時，至少每 30 分鐘留一筆執行紀錄
+PROBLEMS: list[str] = []
 
 
 def now():
@@ -40,28 +47,80 @@ def now():
 def seen_keys() -> set:
     if not LOG.exists():
         return set()
-    today = now().strftime("%Y-%m-%d")
+    since = (now() - timedelta(days=3)).strftime("%Y-%m-%d")
     return {json.loads(x)["key"] for x in LOG.read_text(encoding="utf-8").splitlines()
-            if x.strip() and json.loads(x)["time"].startswith(today)}
+            if x.strip() and json.loads(x)["time"][:10] >= since}
+
+
+def notify_log() -> Path:
+    return LOG.parent / "runs" / f"notify_{now():%Y%m}.jsonl"
+
+
+def send(rec: dict) -> dict:
+    """送到 ntfy 並記錄結果。server_ok 只代表 ntfy 伺服器收下；手機有沒有收到無法得知。"""
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    out = {"time": now().isoformat(timespec="seconds"), "key": rec["key"], "server_ok": False, "http": None, "id": None,
+           "error": None, "phone": "無法確認"}
+    if not topic:
+        out["error"] = "沒有設定 NTFY_TOPIC"
+    for k in range(3 if topic else 0):
+        try:
+            r = requests.post(f"https://ntfy.sh/{topic}", data=rec["msg"].encode("utf-8"), timeout=20,
+                              headers={"Title": rec["title"].encode("utf-8"), "Priority": "5" if rec["level"] >= 2 else "4",
+                                       "Tags": "rotating_light" if rec["level"] >= 2 else "warning", "Click": PAGE})
+            out["http"] = r.status_code
+            r.raise_for_status()
+            out.update(server_ok=True, error=None)
+            try:
+                out["id"] = r.json().get("id")
+            except Exception:  # noqa: BLE001
+                pass
+            break
+        except Exception as e:  # noqa: BLE001
+            out["error"] = f"{type(e).__name__}"          # 不記錄網址，避免主題名稱外洩
+            if k < 2:
+                time.sleep(3 * (k + 1))
+    p = notify_log()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(out, ensure_ascii=False) + "\n")
+    print("通知", rec["title"], "→", "伺服器已收下" if out["server_ok"] else f"失敗 {out['error']}")
+    return out
 
 
 def push(title: str, msg: str, level: int, key: str) -> bool:
     if key in seen_keys():
         return False
-    rec = {"time": now().isoformat(timespec="minutes"), "key": key, "level": level, "title": title, "msg": msg}
+    rec = {"time": now().isoformat(timespec="minutes"), "key": key, "level": level, "title": title, "msg": msg, "track": True}
     LOG.parent.mkdir(exist_ok=True)
     with LOG.open("a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    topic = os.environ.get("NTFY_TOPIC", "").strip()
-    if topic:
-        try:
-            requests.post(f"https://ntfy.sh/{topic}", data=msg.encode("utf-8"), timeout=20,
-                          headers={"Title": title.encode("utf-8"), "Priority": "5" if level >= 2 else "4",
-                                   "Tags": "rotating_light" if level >= 2 else "warning", "Click": PAGE})
-        except Exception as e:
-            print("推播失敗", e)
-    print("提醒", rec)
+    SENT.append(send(rec))
     return True
+
+
+SENT: list[dict] = []
+
+
+def notify_state() -> tuple[list[dict], dict]:
+    """(6 小時內還沒送成功、嘗試少於 5 次的提醒, 最近一次結果)。"""
+    if not LOG.exists():
+        return [], {}
+    log = []
+    for p in sorted((LOG.parent / "runs").glob("notify_*.jsonl"))[-2:]:
+        log += [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    ok, tries = {x["key"] for x in log if x["server_ok"]}, {}
+    for x in log:
+        tries[x["key"]] = tries.get(x["key"], 0) + 1
+    since = now() - timedelta(hours=6)
+    todo = [r for r in (json.loads(x) for x in LOG.read_text(encoding="utf-8").splitlines() if x.strip())
+            if r.get("track") and r["key"] not in ok and tries.get(r["key"], 0) < 5 and datetime.fromisoformat(r["time"]) >= since]
+    return todo, (log[-1] if log else {})
+
+
+def retry_failed():
+    for r in notify_state()[0]:
+        SENT.append(send({**r, "title": "（補送）" + r["title"], "msg": r["msg"] + f"\n事件時間 {r['time'][5:16].replace('T', ' ')}"}))
 
 
 # ---------- 資料源 ----------
@@ -83,12 +142,6 @@ def taifex_tx(night: bool) -> dict | None:
             "pct": round(100 * (last / ref - 1), 2) if ref else None, "time": x.get("CTime")}
 
 
-def yf_intraday(sym: str, interval="5m", period="2d"):
-    import yfinance as yf
-    df = yf.Ticker(sym).history(period=period, interval=interval)
-    return df
-
-
 def yf_change(sym: str) -> dict | None:
     import yfinance as yf
     t = yf.Ticker(sym)
@@ -106,31 +159,65 @@ def yf_change(sym: str) -> dict | None:
             return None
     prev = float(h["Close"].iloc[-2]) if h.index[-1].date() == i.index[-1].date() else float(h["Close"].iloc[-1])
     last = float(i["Close"].iloc[-1])
+    if not (prev > 0 and last > 0):      # NaN 或 0：資料不可用
+        return None
     first30 = i["Close"].iloc[-7] if len(i) >= 7 else i["Close"].iloc[0]
     return {"last": round(last, 2), "prev": round(prev, 2), "pct": round(100 * (last / prev - 1), 2),
-            "pct30": round(100 * (last / float(first30) - 1), 2), "time": str(i.index[-1])}
+            "pct30": round(100 * (last / float(first30) - 1), 2), "time": str(i.index[-1]),
+            "session": i.index[-1].strftime("%Y-%m-%d"),
+            "age_min": round((now() - i.index[-1].to_pydatetime()).total_seconds() / 60) if i.index[-1].tzinfo else 0}
 
 
 # ---------- 檢查 ----------
 
-def in_tw_day(t):
-    hm = t.hour * 60 + t.minute
-    return t.weekday() < 5 and 8 * 60 + 45 <= hm <= 13 * 60 + 50
+def quote_age(ctime, t) -> float | None:
+    """期交所報價時間（HHMMSS）距現在幾分鐘；跨午夜也正確。"""
+    s = "".join(ch for ch in str(ctime or "") if ch.isdigit()).zfill(6)
+    if len(s) != 6 or int(s[:2]) > 23 or int(s[2:4]) > 59:
+        return None
+    sec = (t.hour * 3600 + t.minute * 60 + t.second) - (int(s[:2]) * 3600 + int(s[2:4]) * 60 + int(s[4:]))
+    sec %= 86400
+    return 0 if sec > 86400 - 300 else sec / 60       # 對方時鐘快 5 分鐘內視為剛更新
 
 
-def in_tw_night(t):
-    hm = t.hour * 60 + t.minute
-    return (t.weekday() < 5 and hm >= 15 * 60) or (t.weekday() in (1, 2, 3, 4, 5) and hm <= 5 * 60)
+def quote_problem(q, t) -> str | None:
+    if not q:
+        return "沒有報價"
+    if not q.get("ref") or q["ref"] <= 0 or q["last"] <= 0:
+        return "參考價或成交價不合理"
+    if q["pct"] is not None and abs(q["pct"]) > 10.5:
+        return f"漲跌 {q['pct']}% 超出漲跌停"
+    age = quote_age(q.get("time"), t)
+    if age is None:
+        return "沒有報價時間"
+    if age > MAX_AGE_TX:
+        return f"報價已是 {age:.0f} 分鐘前"
+    return None
+
+
+def fresh(c, name):
+    """盤中資料過期就不拿來發提醒（休市或收盤後屬正常，不列為異常）。"""
+    if c is None:                       # 抓不到或前收不可用：要標示，不可當作「沒有事件」
+        if name != "美元兌台幣":
+            PROBLEMS.append(f"{name}沒有可用行情")
+        return None
+    if c.get("age_min", 0) > MAX_AGE_YF:
+        print(name, "資料已是", c["age_min"], "分鐘前，不發提醒")
+        return None
+    return c
 
 
 def check():
     t = now()
     day = t.strftime("%Y-%m-%d")
-    session = "日盤" if in_tw_day(t) else ("夜盤" if in_tw_night(t) else None)
+    session = cal.tw_session(t)          # 已排除台股休市日
     if session:
         try:
             q = taifex_tx(night=(session == "夜盤"))
-            if q and q["pct"] is not None:
+            bad = quote_problem(q, t)
+            if bad:
+                PROBLEMS.append(f"台指期{session}報價：{bad}")
+            elif q["pct"] is not None:
                 for i, lv in enumerate(TX_LEVELS, 1):
                     if abs(q["pct"]) >= lv:
                         d = "大漲" if q["pct"] > 0 else "大跌"
@@ -139,19 +226,21 @@ def check():
                              f"ON1 規則不因盤中波動改變；請留意是否有重大消息。", i, f"tx-{session}-{d}-{lv}-{day}")
         except Exception as e:
             print("期交所行情失敗", e)
+            PROBLEMS.append(f"台指期行情下載失敗：{type(e).__name__}")
     if session == "日盤":
         try:
-            c = yf_change("^TWII")
+            c = fresh(yf_change("^TWII"), "加權指數")
             if c and abs(c["pct30"]) >= FAST_30M:
                 d = "急漲" if c["pct30"] > 0 else "急跌"
                 push(f"加權指數 30 分鐘{d} {c['pct30']:+.2f}%",
-                     f"加權指數 {c['last']}（今日 {c['pct']:+.2f}%）{c['time']}", 1, f"twii-fast-{d}-{day}-{t.hour}")
+                     f"加權指數 {c['last']}，資料時間 {c['time'][:16]}", 1, f"twii-fast-{d}-{day}-{t.hour}")
         except Exception as e:
             print("加權指數失敗", e)
+            PROBLEMS.append(f"加權指數下載失敗：{type(e).__name__}")
     # 美股與國際（台北晚上～清晨最重要，全天都檢查）
     for sym, name in (("NQ=F", "那斯達克期貨"), ("ES=F", "標普期貨")):
         try:
-            c = yf_change(sym)
+            c = fresh(yf_change(sym), name)
             if c:
                 for i, lv in enumerate(US_FUT_LEVELS, 1):
                     if abs(c["pct"]) >= lv:
@@ -160,20 +249,23 @@ def check():
                              f"可能影響今晚夜盤與明天台股開盤。", i, f"{sym}-{d}-{lv}-{day}")
         except Exception as e:
             print(sym, "失敗", e)
+            PROBLEMS.append(f"{name}下載失敗：{type(e).__name__}")
     for sym, name, lv in (("^SOX", "費城半導體", SOX_LEVEL), ("TWD=X", "美元兌台幣", TWD_LEVEL)):
         try:
-            c = yf_change(sym)
+            c = fresh(yf_change(sym), name)
             if c and abs(c["pct"]) >= lv:
                 d = "大漲" if c["pct"] > 0 else "大跌"
-                push(f"{name}{d} {c['pct']:+.2f}%", f"{name} {c['last']}（前收 {c['prev']}）{c['time']}", 1, f"{sym}-{d}-{day}")
+                push(f"{name}{d} {c['pct']:+.2f}%", f"{name} {c['last']}（前收 {c['prev']}）{c['time']}", 1, f"{sym}-{d}-{c['session']}")
         except Exception as e:
             print(sym, "失敗", e)
+            PROBLEMS.append(f"{name}下載失敗：{type(e).__name__}")
     try:
-        c = yf_change("^VIX")
+        c = fresh(yf_change("^VIX"), "VIX")
         if c and c["pct"] >= VIX_JUMP:
-            push(f"恐慌指數 VIX 跳升 {c['pct']:+.1f}%", f"VIX {c['last']}（前收 {c['prev']}）", 2, f"vix-{day}")
+            push(f"恐慌指數 VIX 跳升 {c['pct']:+.1f}%", f"VIX {c['last']}（前收 {c['prev']}）", 2, f"vix-{c['session']}")
     except Exception as e:
         print("VIX 失敗", e)
+        PROBLEMS.append(f"VIX 下載失敗：{type(e).__name__}")
 
 
 def daily():
@@ -235,5 +327,44 @@ def test():
     print("NTFY_TOPIC 已設定" if ok else "NTFY_TOPIC 未設定")
 
 
+def health_check(mode: str) -> dict:
+    """排程與資料健康狀態：寫 docs/health.json；會影響操作的問題才推播，同一問題一天一次。"""
+    import health
+    h = health.evaluate(now(), PROBLEMS)
+    for x in h["items"]:
+        if x["affects"] and x["state"] in ("缺漏", "失敗", "異常"):
+            push(f"系統提醒：{x['name']}{x['state']}", f"{x['detail']}\n下一步：{x['next']}", 2, f"health-{x['id']}-{now():%Y-%m-%d}")
+    todo, last = notify_state()
+    h["notify"] = {"pending": len(todo), "last": last}
+    if todo:
+        h["items"].append(health.item("notify", "通知發送", "失敗", f"{len(todo)} 則提醒尚未送出，下次會補送", "檢查 ntfy 設定", True))
+    health.write(h)
+    return h
+
+
+def main(mode: str):
+    import health
+    last = runlog.read("alerts")
+    quiet = bool(last) and (now() - datetime.fromisoformat(last[-1]["started_at"])).total_seconds() < HEARTBEAT_MIN * 60
+    with runlog.Run("alerts", mode, now=now, save_ok=False) as R:
+        gap = round((now() - datetime.fromisoformat(last[-1]["started_at"])).total_seconds() / 60) if last else None
+        retry_failed()
+        {"check": check, "daily": daily}[mode]()
+        for p in PROBLEMS:
+            R.problem(p)
+        h = health_check(mode)
+        R.rec["notify"] = {"sent": len(SENT), "server_ok": sum(x["server_ok"] for x in SENT), "phone": "無法確認"}
+        R.rec["gap_min"] = gap
+        R.save_ok = not quiet or bool(SENT)
+        if health.state_changed(h):
+            R.save_ok = True          # 狀態有變化時一定留紀錄
+        if any(not x["server_ok"] for x in SENT):
+            R.problem("有通知沒有送出")
+    # 沒有需要保存的內容時還原 health.json，避免每 10 分鐘都產生一次提交
+    if not R.save_ok:
+        health.restore()
+
+
 if __name__ == "__main__":
-    {"check": check, "daily": daily, "probe": probe, "test": test}[sys.argv[1] if len(sys.argv) > 1 else "check"]()
+    a = sys.argv[1] if len(sys.argv) > 1 else "check"
+    {"probe": probe, "test": test}[a]() if a in ("probe", "test") else main(a)

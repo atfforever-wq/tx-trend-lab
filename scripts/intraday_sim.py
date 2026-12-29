@@ -12,9 +12,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import sys
+
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 SRC = ROOT / "data" / "tx_1min_v2"
 OUT = ROOT / "ledger" / "laoba_v2.jsonl"   # 規則不變，只改用修正後的 1 分 K；舊台帳 laoba.jsonl 保留
 COST, STOP, BE, TGT, TRAIL, MULT = 8, 60, 60, 80, 40, 10
@@ -83,4 +86,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from ttl import runlog
+    with runlog.Run("lb1", "score") as R:
+        if not list(SRC.glob("Daily_*.csv")):
+            R.note("1 分 K 尚未產生，這次沒有模擬")
+        main()

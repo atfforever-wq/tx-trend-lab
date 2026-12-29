@@ -20,12 +20,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import pandas as pd  # noqa: E402
 
-from ttl import data  # noqa: E402
+from ttl import data, market_calendar as cal, quality as Q, runlog  # noqa: E402
 
 TPE = timezone(timedelta(hours=8))
 LOCKS = ROOT / "ledger" / "overnight.jsonl"
 SCORES = ROOT / "ledger" / "overnight_scores.jsonl"
 MON = ROOT / "docs" / "monitor.json"
+TICKS = ROOT / "data" / "tx_1min_v2"   # 期交所逐筆成交轉的 1 分 K，用來核對日線
+WAIT_UNTIL = 12 * 60  # 資料異常時，12:00 前先不鎖定、等下一次排程重試；之後鎖定為「禁止操作」
 COST_PTS = 8          # 微台來回約 8 點（手續費＋稅＋滑價），以實際期貨商費率為準
 MULT = 10             # 微台每點 10 元
 VERSION = "ON1"
@@ -59,55 +61,87 @@ def trend_state(tx: pd.DataFrame) -> dict:
             "vs_ma200_pct": round(100 * (float(c.iloc[-1]) / float(ma200.iloc[-1]) - 1), 1)}
 
 
+GLOBAL = (("^SOX", "費半"), ("^IXIC", "那斯達克"), ("^VIX", "VIX"), ("TWD=X", "美元兌台幣"), ("^TNX", "美債10年"), ("TSM", "台積電ADR"))
+
+
 def monitor(tx: pd.DataFrame) -> dict:
-    """市場體質觀測：只記錄，不改變 ON1 訊號（是否有效要靠前瞻資料檢驗）。任何一項失敗就略過。"""
-    m = {"time": now().isoformat(timespec="minutes"), "trend": trend_state(tx)}
+    """市場資料與品質檢查。單一來源失敗只影響該項，不拖累其他項目；結果寫入 m["quality"]。"""
+    t = now()
+    today, exp_tw, exp_us = t.strftime("%Y-%m-%d"), cal.expected_tw_date(t), cal.expected_us_date(t)
+    m = {"time": t.isoformat(timespec="minutes"), "trend": trend_state(tx)}
+    latest, second, twse_days = {"台指期": str(tx["date"].iloc[-1])}, {}, []
+    iss = Q.check_series("台指期", tx, exp_tw, "tw", today)
+    a, second["台指期"] = Q.check_tx_ticks(tx, TICKS)
+    iss += a
     try:
         from fetch_chips import get
-        start = (now() - timedelta(days=40)).strftime("%Y-%m-%d")
-        f = get("TaiwanFuturesInstitutionalInvestors", "TX", start, now().strftime("%Y-%m-%d"))
+        start = (t - timedelta(days=40)).strftime("%Y-%m-%d")
+        f = get("TaiwanFuturesInstitutionalInvestors", "TX", start, today)
         out = {}
+        iss += Q.check_chips(f, exp_tw)
         for who in ("外資", "投信", "自營商"):
             x = f[f["institutional_investors"] == who].sort_values("date")
             net = x["long_open_interest_balance_volume"] - x["short_open_interest_balance_volume"]
             if len(net):
                 out[who] = {"date": x["date"].iloc[-1], "net_oi": int(net.iloc[-1]),
                             "chg5": int(net.iloc[-1] - net.iloc[-6]) if len(net) > 5 else None}
+                latest[who] = str(out[who]["date"])
         m["futures_oi"] = out
     except Exception as e:
         m["futures_oi_error"] = str(e)[:200]
+        iss += [Q.issue(w, "fetch", "block", f"下載失敗：{type(e).__name__}") for w in ("外資", "投信")]
     try:
         from ttl.sources import twse
         rows = []
-        for back in range(0, 12):
-            d = (now() - timedelta(days=back)).strftime("%Y%m%d")
+        for back in range(0, 18):
+            d = (t - timedelta(days=back)).strftime("%Y%m%d")
             js = twse.get_json("fund/BFI82U", {"dayDate": d, "type": "day"})
             if js.get("data"):
                 tot = {r[0]: float(str(r[3]).replace(",", "")) for r in js["data"]}
                 rows.append({"date": d, **{k: round(v / 1e8, 1) for k, v in tot.items()}})
-            if len(rows) >= 5:
+            if len(rows) >= 8:          # 多抓幾天，用來判斷缺漏日是不是臨時休市
                 break
-        m["cash_flows_億"] = rows
+        m["cash_flows_億"] = rows[:5]
+        twse_days = [f"{r['date'][:4]}-{r['date'][4:6]}-{r['date'][6:]}" for r in rows]
+        if rows:
+            latest["現貨買賣超"] = twse_days[0]
+        if not rows or twse_days[0] < exp_tw:
+            iss.append(Q.issue("現貨買賣超", "stale", "warn", f"最新 {twse_days[0] if rows else '無'}，應有 {exp_tw}"))
     except Exception as e:
         m["cash_flows_error"] = str(e)[:200]
-    try:
-        from ttl.sources import yahoo
-        g = {}
-        for sym, name in (("^SOX", "費半"), ("^IXIC", "那斯達克"), ("^VIX", "VIX"), ("TWD=X", "美元兌台幣"),
-                          ("^TNX", "美債10年"), ("TSM", "台積電ADR")):
-            us = sym != "TWD=X"
-            s = yahoo.fetch_checked(sym, "3mo") if us else yahoo.fetch_daily(sym, "3mo")
+        iss.append(Q.issue("現貨買賣超", "fetch", "warn", f"下載失敗：{type(e).__name__}"))
+    from ttl.sources import second as S2, yahoo
+    g = {}
+    for sym, name in GLOBAL:
+        us = sym != "TWD=X"
+        try:
+            s = yahoo.fetch_checked(sym, "3mo") if us else yahoo.fetch_daily(sym, "3mo").dropna(subset=["close"]).reset_index(drop=True)
+            if us:
+                s, cut = Q.drop_unfinished(s, t)
+                if cut:
+                    iss.append(Q.issue(name, "unfinished", "info", f"{cut} 尚未收盤，不採用"))
             cl = s["close"]
-            ok = yahoo.last_step_ok(s) if us else True   # 前一交易日缺列時不輸出 1 日漲跌，避免跨兩天
+            ok = yahoo.last_step_ok(s) if us else len(s) > 1   # 前一交易日缺列時不輸出 1 日漲跌，避免跨兩天
             g[name] = {"date": s["date"].iloc[-1], "close": round(float(cl.iloc[-1]), 2),
                        "chg1_pct": round(100 * float(cl.iloc[-1] / cl.iloc[-2] - 1), 2) if ok else None,
                        "chg20_pct": round(100 * float(cl.iloc[-1] / cl.iloc[-21] - 1), 2) if len(cl) > 21 else None}
-        m["global"] = g
-    except Exception as e:
-        m["global_error"] = str(e)[:200]
-    MON.parent.mkdir(exist_ok=True)
+            latest[name] = str(g[name]["date"])
+            iss += Q.check_series(name, s, exp_us if us else (t - timedelta(days=5)).strftime("%Y-%m-%d"), "us" if us else "fx", today)
+            if name == "費半":
+                iss += Q.check_change(name, g[name]["chg1_pct"], s)
+                v, by = S2.sox_change(g[name]["date"])
+                a, second[name] = Q.second_result(name, g[name]["chg1_pct"], v, g[name]["date"], by)
+                iss += a
+            if name == "VIX":
+                a, second[name] = Q.second_result(name, g[name]["close"], S2.vix_close(g[name]["date"]), g[name]["date"], "Cboe 官方")
+                iss += a
+        except Exception as e:
+            iss.append(Q.issue(name, "fetch", Q._lv(name), f"下載失敗：{type(e).__name__}"))
+    m["global"] = g
+    m["quality"] = Q.verdict(iss, t, latest, second, twse_days)
     import webpage
     m = webpage.clean(m)          # NaN 改成 None，網頁才能解析
+    MON.parent.mkdir(exist_ok=True)
     MON.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
     return m
 
@@ -198,6 +232,9 @@ def us_freshness(m, prev_lock) -> dict:
 def lock(tx, m=None):
     st = trend_state(tx)
     today = now().strftime("%Y-%m-%d")
+    if not cal.is_tw_trading(today):
+        print("今天台股休市，不鎖定")
+        return None
     if today <= st["based_on"]:
         print("今天日盤資料已存在或日期異常，略過鎖定")
         return None
@@ -205,6 +242,11 @@ def lock(tx, m=None):
         print("今天已鎖定")
         return None
     t = now()
+    q = (m or {}).get("quality")
+    valid = bool(q and q["ok"])
+    if not valid and t.hour * 60 + t.minute < WAIT_UNTIL:
+        print("資料異常，先不鎖定，等下一次重試：", "；".join(Q.reasons(q)))
+        return {"waiting": True, "reasons": Q.reasons(q)}
     rec = {"id": f"{VERSION}-{today}", "version": VERSION, "trade_date": today,
            "action": "做多1口微台" if st["up"] else "空手", **st,
            **({"on2": (lambda fs: {**fs, "action": "做多1口微台" if (fs["score"] >= 1 or (st["up"] and fs["score"] >= 0)) else "空手"})(factor_score(m))} if m else {}),
@@ -219,6 +261,14 @@ def lock(tx, m=None):
     hm = rec.get("hmm") or {}
     rec["on2d_action"] = ("做多1口微台" if (rec.get("on2") or {}).get("action") == "做多1口微台"
                           and hm.get("high_vol") is False else "空手") if rec.get("on2") and "high_vol" in hm else None
+    # 資料品質關卡：不改規則結果（原判斷保留在 on2d_raw），但資料不可信時一律禁止操作
+    rec["on2d_raw"] = rec["on2d_action"]
+    why = Q.reasons(q) + ([] if rec["on2d_raw"] else ["高波動判斷或 ON2 資料缺漏"])
+    rec["signal_valid"] = valid and rec["on2d_raw"] is not None
+    rec["block_reasons"] = [] if rec["signal_valid"] else why
+    rec["quality"] = {"level": q["level"], "warnings": Q.reasons(q, "warn"), "second": q["second"], "latest": q["latest"]} if q else None
+    if not rec["signal_valid"]:
+        rec["on2d_action"] = "空手"
     aj(LOCKS, rec)
     chain_decision(rec, tx)
     print("鎖定", rec)
@@ -234,6 +284,9 @@ def score(tx):
         on2 = (f.get("on2") or {}).get("action", "空手") != "空手"
         hmf = f.get("hmm") or {}
         on2d = on2 and hmf.get("high_vol") is False   # ON2-D：ON2 做多且非高波動（與 12:37 判讀口徑一致）
+        bad = f.get("signal_valid") is False           # 資料異常的晚上：鎖定當時就決定不計分，不是看結果後排除
+        on2d = on2d and not bad
+        counted = f["status"] == "locked" and not bad
         day = tx[tx["date"] == f["trade_date"]]
         nxt = tx[tx["date"] > f["trade_date"]]
         if day.empty and not nxt.empty:
@@ -251,8 +304,8 @@ def score(tx):
                     "on2d_pnl_ntd": (round(pts * MULT) if on2d else 0) if ("on2" in f and "high_vol" in hmf) else None,
                     "hold_days": (pd.Timestamp(d1["date"]) - pd.Timestamp(d0["date"])).days,
                     "exit_roll": bool(d0.get("contract_date") != d1.get("contract_date")),
-                    "note": "" if on1 else "空手", "counted": f["status"] == "locked"})
-        chain_result(f, entry, exit_, pts, f["status"] == "locked")
+                    "note": ("資料異常，不計分" if bad else "" if on1 else "空手"), "counted": counted})
+        chain_result(f, entry, exit_, pts, counted)
 
 
 def _params_hash() -> str:
@@ -279,7 +332,8 @@ def chain_decision(rec, tx):
                    "signals": {"on1_up": rec["up"], "close": rec["close"], "ma20": rec["ma20"], "ma60": rec["ma60"],
                                "ma200": rec["ma200"], "on2_score": o2.get("score"), "on2_items": o2.get("items"),
                                "on2_missing": o2.get("missing"), "us_dates": o2.get("us_dates"),
-                               "sox_stale": o2.get("sox_stale"), "hmm": rec.get("hmm"), "hmm_v2": rec.get("hmm_v2")},
+                               "sox_stale": o2.get("sox_stale"), "signal_valid": rec.get("signal_valid"),
+                               "block_reasons": rec.get("block_reasons"), "hmm": rec.get("hmm"), "hmm_v2": rec.get("hmm_v2")},
                    "decision": {"on1": "做多" if rec["action"] != "空手" else "空手",
                                 "on2": ("做多" if o2.get("action", "空手") != "空手" else "空手") if o2 else None,
                                 "on2d": ("做多" if rec.get("on2d_action") == "做多1口微台" else "空手") if rec.get("on2d_action") else None},
@@ -313,14 +367,20 @@ def page(tx, m):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "lock"
-    tx = data.load(refresh=True)
-    m = monitor(tx)
-    if mode == "lock":
+    with runlog.Run("overnight", mode, now=now) as R:
+        tx = data.load(refresh=True)
+        m = monitor(tx)
+        q = m["quality"]
+        R.rec["data_latest"], R.rec["data_updated"] = q["latest"], q["latest"].get("台指期") == q["expected"]["台股"]
+        if q["issues"]:
+            R.rec["quality"] = {"level": q["level"], "issues": [i for i in q["issues"] if i["level"] != "info"]}
+        if not q["ok"]:
+            R.problem("；".join(Q.reasons(q)), affects=True)
         score(tx)
-        lock(tx, m)
-    else:
-        score(tx)
-    page(tx, m)
+        if mode == "lock":
+            r = lock(tx, m)
+            R.note("資料異常，等下一次重試" if (r or {}).get("waiting") else f"鎖定 {r['on2d_action']}" if r else "沒有新增鎖定")
+        page(tx, m)
 
 
 if __name__ == "__main__":

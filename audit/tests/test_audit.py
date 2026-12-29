@@ -195,7 +195,8 @@ def test_11_15_lock_score_chain_integration(tmp_path, monkeypatch):
     TPE = timezone(timedelta(hours=8))
     monkeypatch.setattr(O, "now", lambda: datetime(day.year, day.month, day.day, 7, 30, tzinfo=TPE))
     m = {"futures_oi": {"外資": {"chg5": 6000}, "投信": {"chg5": 0}},
-         "global": {"費半": {"date": "x", "chg1_pct": 0.1}, "VIX": {"date": "x", "close": 15}}}
+         "global": {"費半": {"date": "x", "chg1_pct": 0.1}, "VIX": {"date": "x", "close": 15}},
+         "quality": {"ok": True, "level": "正常", "issues": [], "second": {}, "latest": {}}}
     rec = O.lock(tx, m)
     chain = fl.read()
     assert len(chain) == 1 and chain[0]["decision"]["on2"] == ("做多" if rec["on2"]["action"] != "空手" else "空手")

@@ -42,7 +42,8 @@ jobs:
           RUN=true
           if [ "$MODE" = "ensure" ]; then
             D=$(TZ=Asia/Taipei date +%F); T=$(TZ=Asia/Taipei date +%H%M); W=$(TZ=Asia/Taipei date +%u)
-            if grep -q "\"trade_date\": \"$D\"" ledger/overnight.jsonl; then RUN=false; echo "今天已鎖定，不補";
+            if [ "$(python3 src/ttl/market_calendar.py)" = "closed" ]; then RUN=false; echo "今天台股休市，不補";
+            elif grep -q "\"trade_date\": \"$D\"" ledger/overnight.jsonl; then RUN=false; echo "今天已鎖定，不補";
             elif [ "$W" -gt 5 ] || [ "$T" -lt 0700 ] || [ "$T" -gt 1335 ]; then RUN=false; echo "不在補鎖時段（台北平日 07:00～13:35）"; fi
           fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
@@ -65,7 +66,7 @@ jobs:
           python scripts/overnight.py $M
           python scripts/dashboard.py || echo "儀表板產生失敗"
       - name: 存回
-        if: steps.gate.outputs.run == 'true'
+        if: always() && steps.gate.outputs.run == 'true'   # 失敗也要留下執行紀錄
         run: |
           git config user.name  "tx-trend-lab-bot"
           git config user.email "actions@users.noreply.github.com"

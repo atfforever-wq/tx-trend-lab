@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import pandas as pd  # noqa: E402
 
-from ttl import data, indicators  # noqa: E402
+from ttl import data, indicators, market_calendar as cal, runlog  # noqa: E402
 from ttl.sources import taifex_tick, yahoo  # noqa: E402
 
 TPE = timezone(timedelta(hours=8))
@@ -119,8 +119,15 @@ def lock_v13(tx: pd.DataFrame) -> dict | None:
     if n["expiry"] != str(last["contract_date"]).strip():
         print(f"{v} 夜盤合約 {n['expiry']} 與日盤 {last['contract_date']} 不同（換月），不鎖定")
         return None
+    hhmm = n["last_tick"][11:16]
+    if len(hhmm) == 5 and not "04:30" <= hhmm <= "05:00":
+        print(f"{v} 夜盤檔案不完整（最後成交 {n['last_tick']}），不鎖定")
+        return None
     raw_close = float(last["raw_close"])
     move = (n["night_close"] - raw_close) / raw_close
+    if abs(move) > 0.105:
+        print(f"{v} 夜盤變動 {move:.1%} 超出漲跌停，資料異常，不鎖定")
+        return None
     t = now_tpe()
     rec = {
         "id": f"{base_date}_{v}", "version": v, "locked_at": t.isoformat(timespec="seconds"),
@@ -212,14 +219,25 @@ def build_site(tx: pd.DataFrame) -> None:
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "lock"
-    tx, sox = load_market()
-    if mode == "lock":
-        score(tx)  # 先補計分（若昨天的結果已出）
-        lock(tx, sox)
-        lock_v13(tx)
-    elif mode == "score":
-        score(tx)
-    build_site(tx)
+    with runlog.Run("direction", mode, now=now_tpe) as R:
+        tx, sox = load_market()
+        t = now_tpe()
+        base, exp = str(tx["date"].iloc[-1]), cal.expected_tw_date(t)
+        R.rec["data_latest"] = {"台指期": base, "費半": str(sox["date"].iloc[-1])}
+        R.rec["data_updated"] = base >= exp
+        if sox["sret"].isna().all():
+            R.problem("費半最近一日資料缺漏，v1.2 不鎖定")
+        n = score(tx)
+        R.note(f"計分 {n} 筆")
+        if mode == "lock":
+            if not cal.is_tw_trading(t.strftime("%Y-%m-%d")):
+                R.note("今天台股休市，不鎖定")
+            elif base != exp:
+                R.problem(f"台指期日線最新 {base}，應為 {exp}，不鎖定方向判斷")
+            else:
+                a, b = lock(tx, sox), lock_v13(tx)
+                R.note("新增鎖定：" + ("、".join(x["version"] for x in (a, b) if x) or "無"))
+        build_site(tx)
 
 
 if __name__ == "__main__":

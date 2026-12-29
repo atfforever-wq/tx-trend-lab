@@ -10,18 +10,18 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import date, timedelta
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ttl.market_calendar import TW_HOLIDAYS as HOLIDAYS, is_tw_trading as is_trading, next_tw as next_trading  # noqa: E402
+
 DOCS = ROOT / "docs"
 CAPITAL = 50000          # Neo 的資金（元），用於換算風險
 MULT = 10                # 微台每點 10 元
 CHECKPOINT = 250         # ON2-D 第一個檢查點（筆）
-# 平日休市日（證交所 116 年休市表，2026-12-25 查詢）；2028 年起要更新
-HOLIDAYS = {"2026-12-25", "2027-01-01", "2027-02-02", "2027-02-03", "2027-02-04", "2027-02-05", "2027-02-08", "2027-02-09",
-            "2027-02-10", "2027-03-01", "2027-04-05", "2027-04-06", "2027-04-30", "2027-06-09", "2027-09-15", "2027-09-28",
-            "2027-10-11", "2027-10-25", "2027-12-24", "2027-12-31"}
 TIER_HIST = {"弱": "約 50%", "中": "55%～61%", "強": "68%～75%", "很強": "83%～86%"}
 
 
@@ -38,17 +38,6 @@ def clean(x):
     if isinstance(x, float) and not math.isfinite(x):
         return None
     return x
-
-
-def is_trading(d: str) -> bool:
-    return date.fromisoformat(d).weekday() < 5 and d not in HOLIDAYS
-
-
-def next_trading(d: str) -> str:
-    x = date.fromisoformat(d) + timedelta(days=1)
-    while not is_trading(x.isoformat()):
-        x += timedelta(days=1)
-    return x.isoformat()
 
 
 def on2d_action(r: dict) -> str | None:
@@ -84,6 +73,7 @@ def night_state(monitor: dict, ledger: Path = ROOT / "ledger") -> dict:
         "trade_date": cur.get("trade_date"), "action": on2d_action(cur) if cur else None,
         "locked_at": cur.get("locked_at"), "status": cur.get("status"),
         "missing": (cur.get("on2") or {}).get("missing") or [],
+        "valid": cur.get("signal_valid"), "reasons": cur.get("block_reasons") or [], "quality": monitor.get("quality"),
         "oi": monitor.get("futures_oi") or {}, "cash": monitor.get("cash_flows_億") or [],
         "nights": nights, "trades": trades, "total": total, "rows": rows[-10:]})
 
@@ -149,9 +139,9 @@ th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:50
 </style></head><body><main>
 <h1>台指期每日觀察</h1><div class="sub" id="upd"></div>
 <div class="notice">目前是紙上交易階段，沒有任何規則通過實單標準。這一頁用來了解風險，不是進出場建議。</div>
-<div class="top"><section id="risk"></section><section id="dir"></section><section id="pos"></section></div>
+<div id="alarm"></div><div class="top"><section id="risk"></section><section id="dir"></section><section id="pos"></section></div>
 <div class="two"><section id="oi"></section><section id="cash"></section></div>
-<section id="perf"></section>
+<section id="perf"></section><section id="sys"></section>
 <div class="sub">資料來源：期交所、證交所、FinMind、Yahoo Finance。研究中的規則只在背景記錄，不在這裡顯示。</div>
 </main><script>
 const D=__DATA__;
@@ -170,13 +160,24 @@ h+='<div class="big '+(old?'':c.call==='偏漲'?'up':c.call==='偏跌'?'down':''
 +(c.v==='v1.3'?'夜盤 '+S(c.move)+'%，強度「'+E(c.conf)+'」，歷史命中 '+E(c.hist):'夜盤資料暫缺，改用費半 '+S(c.sox)+'%')+'。開盤價通常已反映，開盤後進場沒有優勢。'+(c.late?'開盤後才鎖定，不計分。':'')+'</div>'}
 $('dir').innerHTML=h;
 const stale=n.trade_date!==t&&trading(t);
-$('pos').innerHTML='<h2>過夜規則 ON2-D（紙上）</h2><div class="big">'+E(n.action||'資料缺漏')+'</div><div>'+md(n.trade_date)+' 晚上'+(stale?'<span class="warn">（今天尚未更新）</span>':'')+'</div><div class="sub">'+tm(n.locked_at)+' 鎖定'+(n.status==='late'?'，太晚，不計分':'')+(n.missing.length?'；缺資料：'+E(n.missing.join('、')):'')+'。高波動時一律空手。</div>';
+$('pos').innerHTML='<h2>過夜規則 ON2-D（紙上）</h2><div class="big'+(n.valid===false?' warn':'')+'">'+(n.valid===false?'禁止操作':E(n.action||'資料缺漏'))+'</div><div>'+md(n.trade_date)+' 晚上'+(stale?'<span class="warn">（今天尚未更新）</span>':'')+'</div><div class="sub">'+tm(n.locked_at)+' 鎖定'+(n.status==='late'?'，太晚，不計分':'')+(n.missing.length?'；缺資料：'+E(n.missing.join('、')):'')+'。'+(n.valid===false?'資料異常：'+E(n.reasons.join('；')):(n.action==='空手'&&n.high_vol?'原因：目前高波動，規則要求空手。':'高波動時一律空手。'))+'</div>';
 $('oi').innerHTML='<h2>法人台指期淨部位（口）</h2><div class="scroll"><table><tr><th>身分</th><th>淨部位</th><th>5 日變化</th><th>日期</th></tr>'+(Object.entries(n.oi).map(([k,v])=>'<tr><td>'+E(k)+'</td><td>'+S(v.net_oi)+'</td><td class="'+C(v.chg5)+'">'+S(v.chg5)+'</td><td>'+md(v.date)+'</td></tr>').join('')||'<tr><td colspan="4">資料缺漏</td></tr>')+'</table></div>';
 const pick=(o,f)=>{const k=Object.keys(o).filter(f);return k.length?Math.round(10*k.reduce((a,b)=>a+(o[b]||0),0))/10:null};
 $('cash').innerHTML='<h2>法人現貨買賣超（億元）</h2><div class="scroll"><table><tr><th>日期</th><th>外資</th><th>投信</th><th>自營商</th></tr>'+(n.cash.map(o=>{const v=[pick(o,k=>k.startsWith('外資')),pick(o,k=>k==='投信'),pick(o,k=>k.startsWith('自營商'))];return '<tr><td>'+E(o.date.slice(4,6)+'/'+o.date.slice(6))+'</td>'+v.map(x=>'<td class="'+C(x)+'">'+S(x)+'</td>').join('')+'</tr>'}).join('')||'<tr><td colspan="4">資料缺漏</td></tr>')+'</table></div>';
 const m={};r.rows.forEach(x=>(m[x.date]??={}).d=x);n.rows.forEach(x=>(m[x.date]??={}).n=x);
 $('perf').innerHTML='<h2>真實成績（事前鎖定才計分）</h2><p style="margin:4px 0"><b>ON2-D：</b>計分 '+n.nights+' 晚，做多 '+n.trades+' 筆，累計 '+(n.trades?S(n.total):0)+' 元。'+(n.trades<D.checkpoint?'距第一個檢查點還差 '+(D.checkpoint-n.trades)+' 筆。':'')+'</p><p style="margin:4px 0"><b>夜盤方向：</b>'+(r.counted?'計分 '+r.counted+' 天，命中 '+r.hits+' 天。':'還沒有計分紀錄。')+(r.late?'另有 '+r.late+' 天太晚鎖定、不計分（命中 '+r.late_hits+' 天）。':'')+'</p><div class="scroll"><table><tr><th>日期</th><th>夜盤方向</th><th>結果</th><th>ON2-D</th><th>損益</th></tr>'
 +Object.keys(m).sort().reverse().slice(0,10).map(d=>{const a=m[d].d,b=m[d].n;return '<tr><td>'+md(d)+'</td><td>'+(a?E(a.call)+(a.v==='v1.2'?'（費半）':''):'—')+'</td><td>'+(!a?'—':a.hit==null?'待計':(a.hit?'對':'錯')+(a.late?'（不計）':''))+'</td><td>'+(b?E(b.action||'未記錄'):'漏鎖定')+'</td><td>'+(!b||!b.action?'—':b.pnl==null?'待計':S(b.pnl))+'</td></tr>'}).join('')+'</table></div>';}
-draw();
-fetch('monitor.json?t='+Date.now()).then(x=>x.ok?x.json():null).then(j=>{if(j&&j.site&&(j.site.updated||'')>=(D.night.updated||'')){D.night=j.site;draw()}}).catch(()=>{});
+const W=['缺漏','失敗','異常','延遲'];
+function sys(h){const q=D.night.quality||{},t=Date.now(),old=h&&h.updated?(t-Date.parse(h.updated))/6e4:null;
+const bad=[];if(q.ok===false)bad.push('資料異常，禁止依系統訊號操作');if(h&&h.items)h.items.filter(x=>x.affects&&W.includes(x.state)).forEach(x=>bad.push(x.name+'：'+x.detail));
+if(old!=null&&old>180&&trading(today()))bad.push('監控已 '+Math.round(old/60)+' 小時沒有更新');
+$('alarm').innerHTML=bad.length?'<div class="notice" role="alert"><b>注意：</b>'+bad.map(E).join('；')+'</div>':'';
+const row=(a,b,c,w)=>'<tr><td>'+E(a)+'</td><td class="'+(w?'warn':'')+'">'+E(b)+'</td><td style="white-space:normal;text-align:left">'+E(c)+'</td></tr>';
+let r=(h&&h.items||[]).map(x=>row(x.name,x.state,x.detail,W.includes(x.state))).join('');
+Object.entries(q.second||{}).forEach(([k,v])=>r+=row(k+' 第二來源',v.state,v.by,v.state!=='一致'));
+(q.issues||[]).filter(i=>i.level!=='info'&&i.code!=='second').forEach(i=>r+=row(i.src,i.level==='block'?'異常':'注意',i.msg,1));
+$('sys').innerHTML='<h2>資料與排程狀態</h2><div class="sub">'+(h&&h.updated?'監控更新 '+tm(h.updated)+'。':'監控狀態尚未產生。')+'提醒由 GitHub 排程執行，會延遲，不是即時監控。</div><div class="scroll"><table><tr><th>項目</th><th>狀態</th><th style="text-align:left">說明</th></tr>'+(r||row('—','等待','下次排程後產生',0))+'</table></div>'}
+draw();let H=null;sys(H);
+fetch('health.json?t='+Date.now()).then(x=>x.ok?x.json():null).then(j=>{H=j;sys(H)}).catch(()=>{});
+fetch('monitor.json?t='+Date.now()).then(x=>x.ok?x.json():null).then(j=>{if(j&&j.site&&(j.site.updated||'')>=(D.night.updated||'')){D.night=j.site;draw();sys(H)}}).catch(()=>{});
 </script></body></html>"""

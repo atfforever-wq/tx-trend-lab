@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: alerts
-  cancel-in-progress: true
+  cancel-in-progress: false   # 不中斷執行中的檢查與補鎖
 
 jobs:
   alerts:
@@ -37,14 +37,21 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then M="${{ github.event.inputs.mode }}";
           elif [ "${{ github.event.schedule }}" = "45 9 * * 1-5" ]; then M=daily; else M=check; fi
           python scripts/alerts.py $M
-      - name: 有提醒才存回
+      - name: 有提醒或狀態變化才存回
+        if: always()              # 失敗也要留下執行紀錄
         run: |
           git config user.name  "tx-trend-lab-bot"
           git config user.email "actions@users.noreply.github.com"
-          for p in ledger/alerts.jsonl reports/alerts_probe.md; do if [ -e "$p" ]; then git add "$p"; fi; done
+          for p in ledger/alerts.jsonl ledger/runs docs/health.json reports/alerts_probe.md; do if [ -e "$p" ]; then git add "$p"; fi; done
           git diff --cached --quiet && exit 0
           git commit -m "提醒 $(date -u +%Y-%m-%dT%H:%MZ)"
-          git pull --rebase && git push
+          git checkout -- .
+          for i in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            git rebase --abort 2>/dev/null || true
+            sleep $((i * 10))
+          done
+          echo "推送重試 3 次仍失敗"; exit 1
 
   ensure_lock:                  # 順便補鎖：今天過夜規則還沒鎖定才會執行
     needs: alerts
