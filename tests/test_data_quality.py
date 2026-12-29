@@ -100,3 +100,22 @@ def test_holiday_lock_not_counted_as_used(monkeypatch, tmp_path):
     m = {"futures_oi": {}, "global": {"費半": {"date": "2026-12-31", "chg1_pct": -3.0}, "VIX": {"date": "2026-12-31", "close": 15}},
          "quality": {"ok": True, "level": "正常", "issues": [], "second": {}, "latest": {}}}
     assert ov.lock(tx, m)["on2"]["sox_stale"] is False
+
+
+def test_partial_tick_file_is_redownloaded(tmp_path, monkeypatch):
+    """盤中下載只有夜盤：不可存成完成；收盤後要補抓。"""
+    import collect_1min as c
+    bars = lambda *m: pd.DataFrame({"minute": pd.to_datetime([f"2026-12-29 {x}" for x in m]), "expiry": "202701", "close": 1.0})  # noqa: E731
+    out = tmp_path / "v2"
+    out.mkdir()
+    bars("04:59").to_csv(out / "Daily_2026_12_29.csv", index=False)
+    monkeypatch.setattr(c, "OUT", out)
+    monkeypatch.setattr(c.taifex_tick, "fetch_page", lambda: "")
+    monkeypatch.setattr(c.taifex_tick, "list_zip_links", lambda h: ["https://x/Daily_2026_12_29.zip"])
+    monkeypatch.setattr(c.taifex_tick, "download_csv", lambda u: None)
+    now = [bars("04:59", "10:00")]
+    monkeypatch.setattr(c.taifex_tick, "to_1min", lambda t, p: now[0])
+    assert c.main()["saved"] == 0
+    now[0] = bars("04:59", "13:45")
+    assert c.main()["saved"] == 1 and c.done(out / "Daily_2026_12_29.csv")
+    assert c.main()["saved"] == 0
