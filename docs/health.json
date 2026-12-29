@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-29T11:40:14+08:00",
+ "updated": "2026-12-29T13:00:55+08:00",
  "trading_day": true,
  "items": [
   {
    "id": "direction",
    "name": "方向判斷",
-   "state": "缺漏",
-   "detail": "已過 08:45 仍沒有紀錄，只影響參考資訊",
+   "state": "延遲",
+   "detail": "12/29 11:47 鎖定，已過 08:45，不計分",
    "next": "不用處理",
    "affects": false
   },
@@ -45,16 +45,16 @@
   {
    "id": "run-direction",
    "name": "方向判斷排程",
-   "state": "正常",
-   "detail": "12/29 11:34 執行",
+   "state": "延遲",
+   "detail": "12/29 12:56 執行，比預定 07:37 晚 320 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
   {
    "id": "run-overnight",
    "name": "過夜規則排程",
-   "state": "正常",
-   "detail": "12/29 11:38 執行",
+   "state": "延遲",
+   "detail": "12/29 12:48 執行，比預定 07:30 晚 319 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -72,6 +72,22 @@
    "state": "正常",
    "detail": "12/29 11:38 執行",
    "next": "看 GitHub Actions 的錯誤訊息",
+   "affects": false
+  },
+  {
+   "id": "alerts",
+   "name": "波動監控",
+   "state": "正常",
+   "detail": "距上一筆紀錄 81 分鐘",
+   "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "quote",
+   "name": "盤中報價",
+   "state": "異常",
+   "detail": "那斯達克期貨沒有可用行情；標普期貨沒有可用行情。這段期間不會發出行情提醒",
+   "next": "自行看盤確認行情",
    "affects": false
   }
  ],
