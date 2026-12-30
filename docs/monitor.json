@@ -1,5 +1,5 @@
 {
- "time": "2026-12-30T09:44+08:00",
+ "time": "2026-12-30T11:39+08:00",
  "trend": {
   "based_on": "2026-12-29",
   "close": 39062.0,
@@ -95,9 +95,9 @@
   },
   "美元兌台幣": {
    "date": "2026-12-30",
-   "close": 33.07,
-   "chg1_pct": 0.04,
-   "chg20_pct": 0.61
+   "close": 33.05,
+   "chg1_pct": -0.04,
+   "chg20_pct": 0.53
   },
   "美債10年": {
    "date": "2026-12-29",
@@ -107,29 +107,16 @@
   },
   "台積電ADR": {
    "date": "2026-12-29",
-   "close": null,
-   "chg1_pct": null,
-   "chg20_pct": null
+   "close": 342.59,
+   "chg1_pct": -1.56,
+   "chg20_pct": -6.23
   }
  },
  "quality": {
   "ok": true,
-  "level": "注意",
-  "checked_at": "2026-12-30T09:44:25+08:00",
-  "issues": [
-   {
-    "src": "VIX",
-    "code": "second",
-    "level": "warn",
-    "msg": "第二來源（Cboe 官方）這次無法核對"
-   },
-   {
-    "src": "台積電ADR",
-    "code": "nan",
-    "level": "warn",
-    "msg": "最近兩天的收盤價有空值"
-   }
-  ],
+  "level": "正常",
+  "checked_at": "2026-12-30T11:39:50+08:00",
+  "issues": [],
   "latest": {
    "台指期": "2026-12-29",
    "外資": "2026-12-29",
@@ -159,8 +146,11 @@
     "date": "2026-12-29"
    },
    "VIX": {
-    "state": "未核對",
-    "by": "Cboe 官方"
+    "state": "一致",
+    "by": "Cboe 官方",
+    "primary": 15.55,
+    "second": 15.55,
+    "date": "2026-12-29"
    }
   },
   "expected": {
@@ -169,7 +159,7 @@
   }
  },
  "site": {
-  "updated": "2026-12-30T09:44+08:00",
+  "updated": "2026-12-30T11:39+08:00",
   "close": 39062.0,
   "close_date": "2026-12-29",
   "high_vol": true,
@@ -183,22 +173,9 @@
   "reasons": [],
   "quality": {
    "ok": true,
-   "level": "注意",
-   "checked_at": "2026-12-30T09:44:25+08:00",
-   "issues": [
-    {
-     "src": "VIX",
-     "code": "second",
-     "level": "warn",
-     "msg": "第二來源（Cboe 官方）這次無法核對"
-    },
-    {
-     "src": "台積電ADR",
-     "code": "nan",
-     "level": "warn",
-     "msg": "最近兩天的收盤價有空值"
-    }
-   ],
+   "level": "正常",
+   "checked_at": "2026-12-30T11:39:50+08:00",
+   "issues": [],
    "latest": {
     "台指期": "2026-12-29",
     "外資": "2026-12-29",
@@ -228,8 +205,11 @@
      "date": "2026-12-29"
     },
     "VIX": {
-     "state": "未核對",
-     "by": "Cboe 官方"
+     "state": "一致",
+     "by": "Cboe 官方",
+     "primary": 15.55,
+     "second": 15.55,
+     "date": "2026-12-29"
     }
    },
    "expected": {
