@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31T00:34:49+08:00",
+ "updated": "2026-12-31T01:19:07+08:00",
  "trading_day": true,
  "items": [
   {
@@ -45,8 +45,8 @@
   {
    "id": "run-direction",
    "name": "方向判斷排程",
-   "state": "延遲",
-   "detail": "12/30 11:41 執行，比預定 07:37 晚 244 分鐘",
+   "state": "失敗",
+   "detail": "12/31 00:57 執行，比預定 17:10 晚 467 分鐘；ReadTimeout: HTTPSConnectionPool(host='api.finmindtrade.com', port=443): Read timed out. (read timeout=60)",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -54,7 +54,7 @@
    "id": "run-overnight",
    "name": "過夜規則排程",
    "state": "延遲",
-   "detail": "12/30 17:38 執行，比預定 10:30 晚 429 分鐘",
+   "detail": "12/31 01:15 執行，比預定 17:30 晚 465 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -70,24 +70,16 @@
    "id": "run-lb1",
    "name": "LB1 模擬",
    "state": "延遲",
-   "detail": "12/30 01:29 執行，比預定 17:30 晚 479 分鐘",
+   "detail": "12/31 01:15 執行，比預定 17:30 晚 465 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
   {
    "id": "alerts",
    "name": "波動監控",
-   "state": "延遲",
-   "detail": "距上一筆紀錄 474 分鐘",
+   "state": "正常",
+   "detail": "距上一筆紀錄 44 分鐘",
    "next": "不用處理",
-   "affects": false
-  },
-  {
-   "id": "quote",
-   "name": "盤中報價",
-   "state": "異常",
-   "detail": "那斯達克期貨沒有可用行情；標普期貨沒有可用行情。這段期間不會發出行情提醒",
-   "next": "自行看盤確認行情",
    "affects": false
   }
  ],
