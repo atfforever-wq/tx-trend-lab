@@ -1,20 +1,20 @@
 {
- "updated": "2026-12-30T09:43:45+08:00",
+ "updated": "2026-12-30T16:41:07+08:00",
  "trading_day": true,
  "items": [
   {
    "id": "direction",
    "name": "方向判斷",
-   "state": "缺漏",
-   "detail": "已過 08:45 仍沒有紀錄，只影響參考資訊",
+   "state": "延遲",
+   "detail": "12/30 09:57 鎖定，已過 08:45，不計分",
    "next": "不用處理",
    "affects": false
   },
   {
    "id": "lock",
    "name": "過夜規則鎖定",
-   "state": "等待",
-   "detail": "尚未鎖定，13:40 前完成即可",
+   "state": "正常",
+   "detail": "12/30 09:45 鎖定",
    "next": "不用處理",
    "affects": false
   },
@@ -46,7 +46,7 @@
    "id": "run-direction",
    "name": "方向判斷排程",
    "state": "延遲",
-   "detail": "12/30 01:11 執行，比預定 17:10 晚 481 分鐘",
+   "detail": "12/30 11:41 執行，比預定 07:37 晚 244 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -54,7 +54,7 @@
    "id": "run-overnight",
    "name": "過夜規則排程",
    "state": "延遲",
-   "detail": "12/30 01:29 執行，比預定 17:30 晚 479 分鐘",
+   "detail": "12/30 15:38 執行，比預定 09:00 晚 399 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -78,7 +78,7 @@
    "id": "alerts",
    "name": "波動監控",
    "state": "延遲",
-   "detail": "距上一筆紀錄 290 分鐘",
+   "detail": "距上一筆紀錄 417 分鐘",
    "next": "不用處理",
    "affects": false
   }
