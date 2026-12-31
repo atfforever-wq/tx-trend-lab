@@ -1,20 +1,20 @@
 {
- "updated": "2026-12-31T06:24:26+08:00",
+ "updated": "2026-12-31T11:56:30+08:00",
  "trading_day": true,
  "items": [
   {
    "id": "direction",
    "name": "方向判斷",
-   "state": "等待",
-   "detail": "應在 08:45 前完成",
+   "state": "延遲",
+   "detail": "12/31 09:47 鎖定，已過 08:45，不計分",
    "next": "不用處理",
    "affects": false
   },
   {
    "id": "lock",
    "name": "過夜規則鎖定",
-   "state": "等待",
-   "detail": "尚未鎖定，13:40 前完成即可",
+   "state": "正常",
+   "detail": "12/31 09:48 鎖定",
    "next": "不用處理",
    "affects": false
   },
@@ -29,8 +29,8 @@
   {
    "id": "tx",
    "name": "台指期日線",
-   "state": "延遲",
-   "detail": "最新 2026-12-29，應有 2026-12-30",
+   "state": "正常",
+   "detail": "最新 2026-12-30，應有 2026-12-30",
    "next": "不用處理",
    "affects": false
   },
@@ -45,8 +45,8 @@
   {
    "id": "run-direction",
    "name": "方向判斷排程",
-   "state": "失敗",
-   "detail": "12/31 00:57 執行，比預定 17:10 晚 467 分鐘；ReadTimeout: HTTPSConnectionPool(host='api.finmindtrade.com', port=443): Read timed out. (read timeout=60)",
+   "state": "延遲",
+   "detail": "12/31 11:50 執行，比預定 07:37 晚 253 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -54,7 +54,7 @@
    "id": "run-overnight",
    "name": "過夜規則排程",
    "state": "延遲",
-   "detail": "12/31 01:15 執行，比預定 17:30 晚 465 分鐘",
+   "detail": "12/31 11:48 執行，比預定 07:30 晚 259 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -77,8 +77,8 @@
   {
    "id": "alerts",
    "name": "波動監控",
-   "state": "正常",
-   "detail": "距上一筆紀錄 305 分鐘",
+   "state": "延遲",
+   "detail": "距上一筆紀錄 332 分鐘",
    "next": "不用處理",
    "affects": false
   },
