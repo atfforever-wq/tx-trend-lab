@@ -1,0 +1,1 @@
+{"job": "lb1", "mode": "score", "event": "schedule", "cron": "30 9 * * 1-5", "scheduled_at": "2026-12-31T17:30+08:00", "started_at": "2027-01-01T01:27:33+08:00", "finished_at": "2027-01-01T01:27:33+08:00", "delay_min": 478, "delayed": true, "status": "成功", "error": null, "data_latest": {}, "data_updated": null, "affects_signal": false, "notes": [], "run_id": "53008293150"}
