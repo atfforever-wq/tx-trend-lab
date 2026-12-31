@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T01:31:56+08:00",
+ "updated": "2027-01-01T03:02:15+08:00",
  "trading_day": false,
  "items": [
   {
@@ -77,20 +77,28 @@
   {
    "id": "alerts",
    "name": "波動監控",
-   "state": "延遲",
-   "detail": "距上一筆紀錄 347 分鐘",
+   "state": "正常",
+   "detail": "距上一筆紀錄 90 分鐘",
    "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "quote",
+   "name": "盤中報價",
+   "state": "異常",
+   "detail": "那斯達克期貨沒有可用行情；標普期貨沒有可用行情。這段期間不會發出行情提醒",
+   "next": "自行看盤確認行情",
    "affects": false
   }
  ],
  "notify": {
   "pending": 0,
   "last": {
-   "time": "2027-01-01T01:31:56+08:00",
-   "key": "turn-ON2 綜合判斷由「做多1口微台」轉為「空手」-2026-12-31",
+   "time": "2027-01-01T03:02:14+08:00",
+   "key": "tx-夜盤-大跌-1.5-2027-01-01",
    "server_ok": true,
    "http": 200,
-   "id": "BJMd5dapfykH",
+   "id": "UW8fGz3xrgW9",
    "error": null,
    "phone": "無法確認"
   }
