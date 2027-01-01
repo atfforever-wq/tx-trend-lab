@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T23:34:23+08:00",
+ "updated": "2027-01-02T01:44:53+08:00",
  "trading_day": false,
  "items": [
   {
@@ -46,7 +46,7 @@
    "id": "run-direction",
    "name": "方向判斷排程",
    "state": "延遲",
-   "detail": "01/01 11:57 執行，比預定 07:37 晚 261 分鐘",
+   "detail": "01/02 01:17 執行，比預定 17:10 晚 488 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -54,15 +54,15 @@
    "id": "run-overnight",
    "name": "過夜規則排程",
    "state": "延遲",
-   "detail": "01/01 17:57 執行，比預定 10:30 晚 448 分鐘",
+   "detail": "01/02 01:39 執行，比預定 17:30 晚 490 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
   {
    "id": "run-ticks",
    "name": "逐筆成交下載",
-   "state": "延遲",
-   "detail": "01/01 01:08 執行，比預定 17:10 晚 478 分鐘",
+   "state": "失敗",
+   "detail": "01/02 01:17 執行，比預定 17:10 晚 488 分鐘；HTTPError: 403 Client Error: Forbidden for url: https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -70,7 +70,7 @@
    "id": "run-lb1",
    "name": "LB1 模擬",
    "state": "延遲",
-   "detail": "01/01 01:27 執行，比預定 17:30 晚 478 分鐘",
+   "detail": "01/02 01:39 執行，比預定 17:30 晚 490 分鐘",
    "next": "看 GitHub Actions 的錯誤訊息",
    "affects": false
   },
@@ -78,16 +78,8 @@
    "id": "alerts",
    "name": "波動監控",
    "state": "正常",
-   "detail": "距上一筆紀錄 515 分鐘",
+   "detail": "距上一筆紀錄 131 分鐘",
    "next": "不用處理",
-   "affects": false
-  },
-  {
-   "id": "quote",
-   "name": "盤中報價",
-   "state": "異常",
-   "detail": "那斯達克期貨沒有可用行情；標普期貨沒有可用行情；VIX沒有可用行情。這段期間不會發出行情提醒",
-   "next": "自行看盤確認行情",
    "affects": false
   }
  ],
