@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T01:44:53+08:00",
+ "updated": "2027-01-02T05:48:46+08:00",
  "trading_day": false,
  "items": [
   {
@@ -78,8 +78,16 @@
    "id": "alerts",
    "name": "波動監控",
    "state": "正常",
-   "detail": "距上一筆紀錄 131 分鐘",
+   "detail": "距上一筆紀錄 244 分鐘",
    "next": "不用處理",
+   "affects": false
+  },
+  {
+   "id": "quote",
+   "name": "盤中報價",
+   "state": "異常",
+   "detail": "那斯達克期貨沒有可用行情；標普期貨沒有可用行情；VIX沒有可用行情。這段期間不會發出行情提醒",
+   "next": "自行看盤確認行情",
    "affects": false
   }
  ],
