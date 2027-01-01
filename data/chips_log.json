@@ -1,6 +1,6 @@
 {
   "chips_fut_inst": {
-    "rows": 6240,
+    "rows": 6273,
     "cols": [
       "futures_id",
       "date",
@@ -14,11 +14,11 @@
       "short_open_interest_balance_volume",
       "short_open_interest_balance_amount"
     ],
-    "first": "2018-06-05",
-    "last": "2026-12-17"
+    "first": "2018-06-01",
+    "last": "2026-12-31"
   },
   "chips_opt_inst": {
-    "rows": 12480,
+    "rows": 12546,
     "cols": [
       "option_id",
       "date",
@@ -33,13 +33,13 @@
       "short_open_interest_balance_volume",
       "short_open_interest_balance_amount"
     ],
-    "first": "2018-06-05",
-    "last": "2026-12-17"
+    "first": "2018-06-01",
+    "last": "2026-12-31"
   },
   "txo_pcr": {
-    "rows": 4156,
+    "rows": 4165,
     "first": "2010-01-04",
-    "last": "2026-12-17",
+    "last": "2026-12-31",
     "cols": [
       "date",
       "call",
