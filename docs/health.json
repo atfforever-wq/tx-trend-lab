@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T03:02:15+08:00",
+ "updated": "2027-01-01T08:17:14+08:00",
  "trading_day": false,
  "items": [
   {
@@ -78,7 +78,7 @@
    "id": "alerts",
    "name": "波動監控",
    "state": "正常",
-   "detail": "距上一筆紀錄 90 分鐘",
+   "detail": "距上一筆紀錄 315 分鐘",
    "next": "不用處理",
    "affects": false
   },
